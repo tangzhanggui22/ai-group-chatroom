@@ -4,6 +4,9 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
+<meta name="theme-color" content="#ff7a1a" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
 <link rel="icon" href="data:," />
 <title>AI 群聊室</title>
 <style>
@@ -303,6 +306,7 @@
 
 <script>
 "use strict";
+if ('serviceWorker' in navigator) { window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(()=>{})); }
 /* ================= 数据 ================= */
 var LS_KEY = "ai-qun-liao-shi-v1";
 var COLORS = ["#2563eb","#db2777","#d97706","#059669","#7c3aed","#0891b2","#dc2626","#65a30d","#c026d3","#0d9488","#ea580c","#4f46e5","#9333ea","#b45309","#15803d","#be185d"];
