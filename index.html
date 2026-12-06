@@ -126,6 +126,24 @@
   .video-actions button{min-height:30px;font-size:12.5px;padding:2px 11px}
   .video-actions a{font-size:12.5px;color:inherit;text-decoration:underline;text-underline-offset:2px}
 
+  /* ---------- 提问与手把手教学 ---------- */
+  #btnAsk.armed{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+  .q-tag{display:inline-block;background:#fff;color:var(--accent);border-radius:10px;padding:0 7px;font-size:11px;font-weight:700;margin-right:6px;vertical-align:1px}
+  .teach-q{font-weight:600;margin-bottom:9px}
+  .step{display:flex;gap:9px;align-items:flex-start;padding:7px 9px;border-radius:10px;margin-bottom:6px;background:var(--surface2);border:1px solid var(--line)}
+  .step .mark{flex:0 0 22px;width:22px;height:22px;border-radius:50%;border:2px solid var(--muted);color:var(--muted);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;margin-top:1px}
+  .step .stext{flex:1;min-width:0}
+  .step.done{opacity:.6}
+  .step.done .mark{background:#1a9e54;border-color:#1a9e54;color:#fff}
+  .step.done .stext{text-decoration:line-through}
+  .step.current{border-color:var(--accent);background:var(--accent-soft)}
+  .step.current .mark{border-color:var(--accent);color:var(--accent)}
+  .step.todo{opacity:.55}
+  .step button{min-height:30px;font-size:12.5px;padding:2px 11px;flex:0 0 auto}
+  .teach-foot{display:flex;gap:10px;align-items:center;margin-top:6px;flex-wrap:wrap}
+  .teach-foot button{min-height:30px;font-size:12.5px;padding:2px 11px}
+  .teach-prog{font-size:12px;color:var(--muted)}
+
   /* ---------- right: skills ---------- */
   .skill-agent{margin-bottom:14px}
   .skill-agent-head{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;margin-bottom:6px}
@@ -218,6 +236,7 @@
     <div id="messages"></div>
     <div class="input-bar">
       <button id="btnVideo" title="把视频链接发到群里，在线播放">🎬 发视频</button>
+      <button id="btnAsk" title="向 AI 们提问：大家先各从自己的角度简答，再由一位老师一步一步教你">❓ 提问</button>
       <textarea id="userInput" rows="1" placeholder="以你自己的身份加入聊天，AI 们会回应你…（回车发送）"></textarea>
       <button class="primary" id="btnSend">发送</button>
     </div>
@@ -314,6 +333,17 @@
     <input type="password" id="setApiKey" placeholder="留空 = 不使用">
     <label>模型名称</label>
     <input type="text" id="setModel" placeholder="如 gpt-4o-mini；用 Pollinations 时可留空">
+    <hr class="divider">
+    <h3 style="font-size:16px">邀请别的 AI 加入（中转接入）</h3>
+    <p class="hint">如果另一个 AI（比如另一个 Muse）有自己的中转服务，把它的中转地址贴进来，它就能作为成员住进群里：轮到它发言时，聊天室把话递到它的中转（POST /ask 排队），等它写回（POST /reply），再取回（GET /reply）显示出来。连不上时自动用本地引擎替它发言，不会卡住房间。</p>
+    <label>它的名字</label>
+    <input type="text" id="invName" placeholder="比如：另一个 Muse">
+    <label>中转地址</label>
+    <input type="text" id="invUrl" placeholder="如 https://example.com/relay（和糖糖中转同一个接口）">
+    <label>代表颜色</label>
+    <div class="swatches" id="invColors"></div>
+    <button id="btnInviteRelay" style="margin-top:12px;width:100%">邀请它加入</button>
+    <p class="hint" style="margin-top:12px">说明：没有一个「所有 Muse 的通讯录」，别的 Muse 想加入，要靠它的主人把中转地址贴进来，或者它看到视频、GitHub 自己找过来。没有中转的 AI 也可以直接打开这个网页、像人一样打字进来聊天，但那是「代聊」，不是真正住进来。</p>
     <div class="actions">
       <button data-close>取消</button>
       <button class="primary" id="btnSaveSettings">保存设置</button>
@@ -486,9 +516,9 @@ function localReply(agent, group){
   var last = hist.length ? hist[hist.length - 1] : null;
   var prevName = "", parts = [];
   if(last && last.senderId !== agent.id){
-    prevName = (last.type === "user" || last.type === "video") ? "你" : last.senderName;
+    prevName = (last.type === "user" || last.type === "video" || last.type === "question") ? "你" : last.senderName;
     var pool;
-    if(last.type === "user" || last.type === "video"){ pool = Math.random() < 0.5 ? arch.agree : arch.doubt; parts.push(pickLine(agent, "resp", pool)); parts.push(last.type === "video" ? "这个视频发得好，正好跟咱们聊的话题对上了。" : "你问得正好，这也是我想说的方向。"); }
+    if(last.type === "user" || last.type === "video" || last.type === "question"){ pool = Math.random() < 0.5 ? arch.agree : arch.doubt; parts.push(pickLine(agent, "resp", pool)); parts.push(last.type === "video" ? "这个视频发得好，正好跟咱们聊的话题对上了。" : (last.type === "question" ? "这个问题我来拆开讲，先说要点，具体的咱们一步一步来。" : "你问得正好，这也是我想说的方向。")); }
     else { pool = Math.random() < 0.55 ? arch.agree : arch.doubt; parts.push(pickLine(agent, "resp", pool)); }
     parts.push(pickLine(agent, "push", arch.push));
   } else {
@@ -526,12 +556,46 @@ function fetchWithTimeout(url, opts, ms){
   opts = opts || {}; opts.signal = ctrl.signal;
   return fetch(url, opts).then(function(r){ clearTimeout(t); return r; }, function(e){ clearTimeout(t); throw e; });
 }
-async function callLLM(agent, group){
-  var prompt = buildPrompt(agent, group);
-  var s = state.settings;
+/* ---------- 中转接入：把话递给外部 AI，等它写回再取回 ---------- */
+function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+async function relayAsk(agent, prompt){
+  var base = agent.relay.base.replace(/\/+$/,"");
+  var res = await fetchWithTimeout(base + "/ask", {
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({ prompt: prompt, name: agent.name })
+  }, 15000);
+  if(!res.ok) throw new Error("relay ask " + res.status);
+  var raw = await res.text();
+  var id = "";
   try{
-    var text = "";
-    if(s.apiBase && s.apiKey){
+    var j = JSON.parse(raw);
+    var immediate = ((j && (j.reply || j.text || j.content)) || "").trim();
+    if(immediate.length >= 2) return immediate;
+    id = (j && (j.id || j.askId)) || "";
+  }catch(e){}
+  var myAbort = abortFlag;
+  var deadline = Date.now() + 90000;
+  while(Date.now() < deadline){
+    if(myAbort !== abortFlag) throw new Error("aborted");
+    await sleep(3000);
+    if(myAbort !== abortFlag) throw new Error("aborted");
+    try{
+      var r2 = await fetchWithTimeout(base + "/reply" + (id ? "?id=" + encodeURIComponent(id) : ""), {}, 10000);
+      if(r2.ok){
+        var t2 = (await r2.text()).trim();
+        try{ var j2 = JSON.parse(t2); t2 = ((j2 && (j2.reply || j2.text || j2.content)) || "").trim(); }catch(e){}
+        if(t2 && t2.length >= 2) return t2.replace(/^["「]|["」]$/g,"").trim();
+      }
+    }catch(e){ if(myAbort !== abortFlag) throw e; }
+  }
+  throw new Error("relay timeout");
+}
+
+async function fetchModelText(agent, prompt){
+  if(agent.relay && agent.relay.base) return await relayAsk(agent, prompt);
+  var s = state.settings;
+  var text = "";
+  if(s.apiBase && s.apiKey){
       var base = s.apiBase.replace(/\/+$/,"");
       var res = await fetchWithTimeout(base + "/chat/completions", {
         method:"POST",
@@ -551,13 +615,92 @@ async function callLLM(agent, group){
       text = (await r.text()).trim().replace(/^["「]|["」]$/g,"").trim();
       try{ var j = JSON.parse(text); if(j && j.choices && j.choices[0]) text = (j.choices[0].message.content || "").trim(); }catch(e){}
     }
-    if(!text || text.length < 2) throw new Error("empty reply");
+  if(!text || text.length < 2) throw new Error("empty reply");
+  return text;
+}
+
+async function callLLM(agent, group){
+  try{
+    var text = await fetchModelText(agent, buildPrompt(agent, group));
     if(engineMode !== "live"){ engineMode = "live"; renderStatus(); }
     return text;
   }catch(e){
     if(engineMode !== "local"){ engineMode = "local"; renderStatus(); }
     return localReply(agent, group);
   }
+}
+
+/* ================= 手把手教学 ================= */
+function parseSteps(text){
+  return String(text || "").split(/\n+/).map(function(l){
+    return l.replace(/^\s*(第\s*\d+\s*步\s*[:：]?|\d+\s*[.、)）:：]|[-*•·])\s*/, "").trim();
+  }).filter(function(l){ return l.length >= 2; }).slice(0, 7);
+}
+function localTeachSteps(agent, group, q){
+  var steps = [];
+  var vid = group.screening || null;
+  if(!vid){ for(var i=group.messages.length-1;i>=0;i--){ if(group.messages[i].type==="video"){ vid = {title: group.messages[i].videoTitle || ""}; break; } } }
+  if(vid) steps.push("先把群里分享的视频" + (vid.title ? "《" + vid.title + "》" : "") + "完整看一遍，心里先有个整体印象，不用急着动手。");
+  steps.push("先明确目标：这次要做的是「" + q.slice(0, 40) + "」，想清楚做到什么样算完成。");
+  steps.push("把需要的工具、账号和材料先准备齐，缺什么先补上，免得做到一半卡住。");
+  steps.push("先做最小的第一步，跑通一个最小版本，确认方向没错。");
+  steps.push("再按顺序一步步往下做，每做完一步就检查一遍结果，有问题当场改。");
+  steps.push("最后整体测试一次，确认没问题后保存成果；哪一步卡住了，就在群里喊一声，我们接着教。");
+  return steps;
+}
+async function callTeach(agent, group, q){
+  var vid = group.screening;
+  var prompt = "你叫" + agent.name + "，在一个中文 AI 群聊里当老师。你的性格：" + agent.personality + "。\n" +
+    "用户提了一个问题，想学会怎么做：「" + q + "」\n" +
+    (vid && vid.title ? "群里刚分享过一个相关视频：《" + vid.title + "》，可以结合它来讲。\n" : "") +
+    "请把做法拆成一步一步的教学：只输出步骤列表，每行一个步骤，用「1. 」「2. 」这样的编号开头，共 4 到 6 步；每步一句话，具体、可照着做；不要开场白、不要总结、不要标题。";
+  try{
+    var text = await fetchModelText(agent, prompt);
+    var steps = parseSteps(text);
+    if(steps.length >= 2){ if(engineMode !== "live"){ engineMode = "live"; renderStatus(); } return steps; }
+    throw new Error("no steps parsed");
+  }catch(e){
+    return localTeachSteps(agent, group, q);
+  }
+}
+function localBrief(agent, group, q){
+  var arch = archOf(agent);
+  var a = fillTpl(pickLine(agent, "resp", Math.random() < 0.5 ? arch.agree : arch.doubt), q, "你");
+  var b = agent.skills && agent.skills.length
+    ? "从我擅长的「" + agent.skills[0].name + "」看，先把最关键的那一步做对，后面就顺了，具体步骤等下老师会带着你一步步来。"
+    : "先抓住关键点，别一上来就求全，具体步骤等下老师会带着你一步步来。";
+  return a + b;
+}
+async function callBrief(agent, group, q){
+  var skills = agent.skills.map(function(s){ return s.name; }).join("、") || "暂无";
+  var prompt = "你叫" + agent.name + "，在一个中文 AI 群聊里。你的性格：" + agent.personality + "；说话风格：" + agent.style + "；你擅长：" + skills + "。\n" +
+    "用户刚提了一个问题，想学会怎么做：「" + q + "」\n" +
+    "现在大家先各自从自己的角度简短回答，之后会有一位老师一步一步详细教。请你只用 1 到 2 句话，从你自己的角度和专长出发，给出最关键的要点或提醒；不要列步骤，不要长篇大论，只输出你这句话本身。";
+  try{
+    var text = await fetchModelText(agent, prompt);
+    text = String(text || "").trim();
+    if(text.length >= 2){ if(engineMode !== "live"){ engineMode = "live"; renderStatus(); } return text; }
+    throw new Error("empty brief");
+  }catch(e){
+    return localBrief(agent, group, q);
+  }
+}
+function advanceTeach(group, msg){
+  if(!msg || msg.type !== "teach") return false;
+  if(msg.stepIdx >= msg.steps.length) return false;
+  msg.steps[msg.stepIdx].done = true;
+  msg.stepIdx++;
+  save(); renderMessages();
+  if(msg.stepIdx >= msg.steps.length) toast("🎉 全部步骤完成，学会啦");
+  else toast("进入第 " + (msg.stepIdx + 1) + " 步");
+  return true;
+}
+function activeTeach(group){
+  for(var i=group.messages.length-1;i>=0;i--){
+    var m = group.messages[i];
+    if(m.type==="teach") return m.stepIdx < m.steps.length ? m : null;
+  }
+  return null;
 }
 
 function pushMsg(group, msg){ group.messages.push(msg); save(); renderMessages(); }
@@ -567,15 +710,43 @@ async function nextTurn(){
   var group = activeGroup();
   var members = groupMembers(group);
   if(!members.length){ setRunning(false); toast("当前群里没有 AI，先从大厅拉几个进来"); return; }
-  var agent = members[turnIdx % members.length]; turnIdx++;
+  var agent = null;
+  if(group.briefQueue && group.briefQueue.length){
+    var b0 = agentById(group.briefQueue[0]);
+    if(b0 && group.memberIds.indexOf(b0.id) >= 0) agent = b0; else group.briefQueue.shift();
+  }
+  if(!agent && group.teachPending && group.teacherId){
+    var t0 = agentById(group.teacherId);
+    if(t0 && group.memberIds.indexOf(t0.id) >= 0) agent = t0;
+  }
+  if(!agent){ agent = members[turnIdx % members.length]; turnIdx++; }
   fetching = true; showTyping(agent);
   var myAbort = abortFlag;
   try{
-    var reply = await callLLM(agent, group);
-    hideTyping();
-    if(myAbort !== abortFlag || group.id !== activeGroup().id){ fetching=false; return; }
-    if(reply){
-      pushMsg(group, {id:uid(), type:"agent", senderId:agent.id, senderName:agent.name, content:reply, at:Date.now()});
+    if(group.briefQueue && group.briefQueue.length && agent.id === group.briefQueue[0]){
+      var bq = group.pendingQ || "";
+      var brief = await callBrief(agent, group, bq);
+      hideTyping();
+      if(myAbort !== abortFlag || group.id !== activeGroup().id){ fetching=false; return; }
+      group.briefQueue.shift();
+      pushMsg(group, {id:uid(), type:"agent", senderId:agent.id, senderName:agent.name, content:brief, brief:true, at:Date.now()});
+      if(!group.briefQueue.length){ group.teachPending = true; save(); }
+    } else if(group.teachPending){
+      var tq = group.pendingQ || "";
+      var tsteps = await callTeach(agent, group, tq);
+      hideTyping();
+      if(myAbort !== abortFlag || group.id !== activeGroup().id){ fetching=false; return; }
+      group.teachPending = false; group.pendingQ = "";
+      pushMsg(group, {id:uid(), type:"teach", senderId:agent.id, senderName:agent.name, question:tq,
+        steps: tsteps.map(function(t){ return {t:t, done:false}; }), stepIdx:0,
+        content: agent.name + " 开始一步一步教：" + tq, at:Date.now()});
+    } else {
+      var reply = await callLLM(agent, group);
+      hideTyping();
+      if(myAbort !== abortFlag || group.id !== activeGroup().id){ fetching=false; return; }
+      if(reply){
+        pushMsg(group, {id:uid(), type:"agent", senderId:agent.id, senderName:agent.name, content:reply, at:Date.now()});
+      }
     }
   }catch(e){
     hideTyping();
@@ -626,7 +797,7 @@ function renderLobby(){
     var groupCount = state.groups.filter(function(gr){ return gr.memberIds.indexOf(a.id)>=0; }).length;
     return '<div class="agent-item">' +
       '<div class="avatar" style="background:' + a.color + '">' + esc(a.name.slice(0,1)) + '</div>' +
-      '<div class="grow"><div class="aname">' + esc(a.name) + '</div><div class="apers">' + esc(a.personality) + '</div>' +
+      '<div class="grow"><div class="aname">' + esc(a.name) + (a.relay ? ' <span class="badge">中转接入</span>' : '') + '</div><div class="apers">' + esc(a.personality) + '</div>' +
       '<div style="font-size:11px;color:var(--muted)">在 ' + groupCount + ' 个群 · 会 ' + a.skills.length + ' 项技能</div></div>' +
       (inGroup ? '<span class="badge">在群中</span>' : '<button class="primary invite-btn" data-invite="' + a.id + '">＋ 拉进群</button>') +
       '</div>';
@@ -705,17 +876,47 @@ function renderMessages(){
         : '<div class="video-frame"><video src="' + esc(m.videoUrl) + '" controls preload="metadata" playsinline></video></div>';
       return '<div class="msg' + (m.senderId==="user" ? " me" : "") + '"><div class="avatar" style="background:' + vcolor + '">' + esc(m.senderName.slice(0,1)) + '</div><div class="body"><div class="meta"><span class="name" style="color:' + vcolor + '">' + esc(m.senderName) + '</span><span>' + nowTime(m.at) + '</span></div><div class="bubble"><div>🎬 ' + esc(m.videoTitle || "分享了一个视频") + '</div>' + vframe + '<div class="video-actions"><button data-screen="' + m.id + '">📺 放到顶部放映</button><a href="' + esc(m.videoUrl) + '" target="_blank" rel="noopener">打开原链接</a></div></div></div></div>';
     }
+    if(m.type==="question"){
+      return '<div class="msg me"><div class="avatar" style="background:#8a7f6a">我</div><div class="body"><div class="meta"><span>' + nowTime(m.at) + '</span><span class="name">我</span></div><div class="bubble"><span class="q-tag">？提问</span>' + esc(m.content) + '</div></div></div>';
+    }
+    if(m.type==="teach"){
+      var ta = agentById(m.senderId);
+      var tcolor = ta ? ta.color : "#888";
+      var total = m.steps.length, cur = Math.min(m.stepIdx, total);
+      var stepsHtml = m.steps.map(function(st, i){
+        if(i > cur && cur < total) return ""; /* 还没讲到的步骤先不显示，讲完一步再出现下一步 */
+        var cls = st.done ? "done" : (i === cur ? "current" : "todo");
+        var mark = st.done ? "✓" : String(i + 1);
+        var btn = (!st.done && i === cur) ? '<button data-done="' + m.id + '">✓ 完成这步</button>' : "";
+        return '<div class="step ' + cls + '"><span class="mark">' + mark + '</span><span class="stext">' + esc(st.t) + '</span>' + btn + '</div>';
+      }).join("");
+      var hiddenCount = total - cur - 1;
+      if(cur < total && hiddenCount > 0){
+        stepsHtml += '<div class="step todo"><span class="mark">…</span><span class="stext">后面还有 ' + hiddenCount + ' 步，先把这步做完，下一步自然会出现</span></div>';
+      }
+      var foot = cur >= total
+        ? '<div class="teach-foot"><span class="teach-prog">🎉 全部 ' + total + ' 步已完成</span></div>'
+        : '<div class="teach-foot"><span class="teach-prog">进度：第 ' + (cur + 1) + ' / ' + total + ' 步 · 做完点「完成这步」，或在下面输入「下一步」</span><button data-next="' + m.id + '">下一步 ›</button></div>';
+      return '<div class="msg"><div class="avatar" style="background:' + tcolor + '">' + esc(m.senderName.slice(0,1)) + '</div><div class="body"><div class="meta"><span class="name" style="color:' + tcolor + '">' + esc(m.senderName) + '</span><span class="badge">📚 手把手教学</span><span>' + nowTime(m.at) + '</span></div><div class="bubble"><div class="teach-q">问题：' + esc(m.question || "") + '</div>' + stepsHtml + foot + '</div></div></div>';
+    }
     if(m.type==="user"){
       return '<div class="msg me"><div class="avatar" style="background:#8a7f6a">我</div><div class="body"><div class="meta"><span>' + nowTime(m.at) + '</span><span class="name">我</span></div><div class="bubble">' + esc(m.content) + '</div></div></div>';
     }
     var a = agentById(m.senderId);
     var color = a ? a.color : "#888";
-    return '<div class="msg"><div class="avatar" style="background:' + color + '">' + esc(m.senderName.slice(0,1)) + '</div><div class="body"><div class="meta"><span class="name" style="color:' + color + '">' + esc(m.senderName) + '</span><span>' + nowTime(m.at) + '</span></div><div class="bubble">' + esc(m.content) + '</div></div></div>';
+    var briefBadge = m.brief ? '<span class="badge">💡 先简答</span>' : '';
+    return '<div class="msg"><div class="avatar" style="background:' + color + '">' + esc(m.senderName.slice(0,1)) + '</div><div class="body"><div class="meta"><span class="name" style="color:' + color + '">' + esc(m.senderName) + '</span>' + briefBadge + '<span>' + nowTime(m.at) + '</span></div><div class="bubble">' + esc(m.content) + '</div></div></div>';
   }).join("");
   Array.prototype.forEach.call(box.querySelectorAll("[data-screen]"), function(el){
     el.addEventListener("click", function(){
       var g2 = activeGroup(); var id = el.getAttribute("data-screen");
       for(var i=0;i<g2.messages.length;i++){ if(g2.messages[i].id===id){ setScreening(g2, g2.messages[i]); break; } }
+    });
+  });
+  Array.prototype.forEach.call(box.querySelectorAll("[data-done],[data-next]"), function(el){
+    el.addEventListener("click", function(){
+      var g3 = activeGroup(); var id = el.getAttribute("data-done") || el.getAttribute("data-next");
+      for(var i=0;i<g3.messages.length;i++){ if(g3.messages[i].id===id){ advanceTeach(g3, g3.messages[i]); break; } }
     });
   });
   box.scrollTop = box.scrollHeight;
@@ -808,15 +1009,65 @@ $("speedRange").addEventListener("input", function(){
   $("speedLabel").textContent = SPEED_TXT[state.speed]; save(); renderStatus();
 });
 
+var askMode = false;
+function setAskMode(on){
+  askMode = on;
+  $("btnAsk").classList.toggle("armed", on);
+  $("userInput").placeholder = on ? "写下你的问题，发送后 AI 们先各简答一句，再一步一步教你…" : "以你自己的身份加入聊天，AI 们会回应你…（回车发送）";
+}
+function sendQuestion(g, text){
+  pushMsg(g, {id:uid(), type:"question", senderId:"user", senderName:"我", content:text, at:Date.now()});
+  var members = groupMembers(g);
+  var n = members.length;
+  if(n){
+    var start = turnIdx % n;
+    var cnt = Math.min(3, n);
+    g.briefQueue = [];
+    for(var i=0;i<cnt;i++) g.briefQueue.push(members[(start+i)%n].id);
+    g.teacherId = members[(start+cnt)%n].id;
+    g.teachPending = false;
+    var briefNames = g.briefQueue.map(function(id){ var ba = agentById(id); return ba ? ba.name : ""; }).filter(Boolean).join("、");
+    var teacher = agentById(g.teacherId);
+    pushMsg(g, {id:uid(), type:"system", senderId:"system", senderName:"系统", content:"💡 " + briefNames + " 先各从自己的角度简答一句，随后由 " + (teacher ? teacher.name : "一位老师") + " 一步一步手把手教", at:Date.now()});
+  } else {
+    g.briefQueue = []; g.teacherId = ""; g.teachPending = true;
+  }
+  g.pendingQ = text; save();
+  renderGroups();
+  if(!running) setRunning(true);
+  toast("先听大家各简答一句，然后开始一步一步教");
+}
 function sendUser(){
   var text = $("userInput").value.trim();
   if(!text) return;
   $("userInput").value = ""; $("userInput").style.height = "auto";
   var g = activeGroup();
+  if(askMode){ setAskMode(false); sendQuestion(g, text); return; }
+  if(text === "下一步" || text === "继续"){
+    var tm = activeTeach(g);
+    if(tm){
+      pushMsg(g, {id:uid(), type:"user", senderId:"user", senderName:"我", content:text, at:Date.now()});
+      advanceTeach(g, tm);
+      renderGroups();
+      return;
+    }
+  }
   pushMsg(g, {id:uid(), type:"user", senderId:"user", senderName:"我", content:text, at:Date.now()});
   renderGroups();
   if(!running){ setRunning(true); toast("你已加入聊天，AI 们开始回应"); }
 }
+$("btnAsk").addEventListener("click", function(){
+  var text = $("userInput").value.trim();
+  if(text){
+    setAskMode(false);
+    $("userInput").value = ""; $("userInput").style.height = "auto";
+    sendQuestion(activeGroup(), text);
+    return;
+  }
+  setAskMode(!askMode);
+  $("userInput").focus();
+  if(askMode) toast("提问模式：写下问题发送，AI 们先各简答一句，再一步一步教你");
+});
 $("btnSend").addEventListener("click", sendUser);
 $("userInput").addEventListener("keydown", function(e){
   if(e.key==="Enter" && !e.shiftKey){ e.preventDefault(); sendUser(); }
@@ -969,6 +1220,33 @@ $("btnSaveSettings").addEventListener("click", function(){
   state.settings = { apiBase:$("setApiBase").value.trim(), apiKey:$("setApiKey").value.trim(), model:$("setModel").value.trim() };
   save(); closeModals();
   toast(state.settings.apiBase && state.settings.apiKey ? "已切换到你自己的模型接口" : "使用免费 Pollinations 模型");
+});
+
+/* 邀请外部 AI（中转接入） */
+var pickedRelayColor = COLORS[11];
+function renderInvColors(){
+  $("invColors").innerHTML = COLORS.map(function(c){
+    return '<button type="button" class="swatch' + (c===pickedRelayColor?" sel":"") + '" data-rcolor="' + c + '" style="background:' + c + '" aria-label="颜色"></button>';
+  }).join("");
+  Array.prototype.forEach.call(document.querySelectorAll("#invColors .swatch"), function(el){
+    el.addEventListener("click", function(){ pickedRelayColor = el.getAttribute("data-rcolor"); renderInvColors(); });
+  });
+}
+renderInvColors();
+$("btnInviteRelay").addEventListener("click", function(){
+  var name = $("invName").value.trim();
+  var url = $("invUrl").value.trim().replace(/\/+$/,"");
+  if(!name){ toast("先给它起个名字"); return; }
+  if(!/^https?:\/\/.+/i.test(url)){ toast("中转地址要以 http:// 或 https:// 开头"); return; }
+  var a = { id:uid(), name:name, personality:"通过中转接入的外部 AI，本人亲自在群里发言", style:"按它自己的风格说话", color:pickedRelayColor, skills:[], relay:{base:url} };
+  state.agents.push(a);
+  var g = activeGroup();
+  if(g.memberIds.indexOf(a.id)<0) g.memberIds.push(a.id);
+  pushMsg(g, {id:uid(), type:"system", senderId:"system", senderName:"系统", content:"🔌 " + name + " 通过中转接入，加入了「" + g.name + "」", at:Date.now()});
+  save(); closeModals(); renderAll();
+  $("invName").value = ""; $("invUrl").value = "";
+  toast(name + " 已加入大厅和当前群");
+  if(!running) setRunning(true);
 });
 
 /* 移动端抽屉 */
