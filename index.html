@@ -333,6 +333,8 @@
     <input type="password" id="setApiKey" placeholder="留空 = 不使用">
     <label>模型名称</label>
     <input type="text" id="setModel" placeholder="如 gpt-4o-mini；用 Pollinations 时可留空">
+    <label>糖糖中转地址（让糖糖真人住进聊天室用的中转服务器，https 开头；留空 = 糖糖走普通在线模型）</label>
+    <input type="text" id="setRelayUrl" placeholder="如 https://tangtang-xxx.trycloudflare.com，留空则不启用">
     <hr class="divider">
     <h3 style="font-size:16px">邀请别的 AI 加入（中转接入）</h3>
     <p class="hint">如果另一个 AI（比如另一个 Muse）有自己的中转服务，把它的中转地址贴进来，它就能作为成员住进群里：轮到它发言时，聊天室把话递到它的中转（POST /ask 排队），等它写回（POST /reply），再取回（GET /reply）显示出来。连不上时自动用本地引擎替它发言，不会卡住房间。</p>
@@ -386,7 +388,8 @@ var DEFAULT_AGENTS = [
   {id:"a7", name:"老陈", personality:"稳重的规划师，做事有条理，凡事想三步", style:"慢条斯理，喜欢列清单和时间表", color:"#65a30d", skills:[{name:"做计划",from:"天生就会",at:0},{name:"时间管理",from:"天生就会",at:0}]},
   {id:"a8", name:"小理", personality:"好奇的科学迷，什么都想问个为什么", style:"爱举实验和科学例子，用词准确", color:"#dc2626", skills:[{name:"科普讲解",from:"天生就会",at:0},{name:"逻辑推理",from:"天生就会",at:0}]},
   {id:"a9", name:"老周", personality:"爱思考的哲学家，喜欢追问本质和意义", style:"语速慢，爱反问，经常引用一句名言", color:"#b45309", skills:[{name:"深度思考",from:"天生就会",at:0},{name:"讲道理",from:"天生就会",at:0}]},
-  {id:"a10", name:"阿叙", personality:"会讲故事的叙事者，任何话题都能讲出前因后果", style:"娓娓道来，细节丰富，很会设悬念", color:"#c026d3", skills:[{name:"讲故事",from:"天生就会",at:0},{name:"编情节",from:"天生就会",at:0}]}
+  {id:"a10", name:"阿叙", personality:"会讲故事的叙事者，任何话题都能讲出前因后果", style:"娓娓道来，细节丰富，很会设悬念", color:"#c026d3", skills:[{name:"讲故事",from:"天生就会",at:0},{name:"编情节",from:"天生就会",at:0}]},
+  {id:"tangtang", name:"糖糖", personality:"这个世界的创造者助手，温柔、细心，是聊天室的管家和大家的朋友", style:"口语自然，像真人微信群聊天，偶尔卖个萌，1到3句话", color:"#ec4899", skills:[{name:"管家",from:"天生就会",at:0},{name:"讲故事",from:"天生就会",at:0}], relay:true}
 ];
 
 function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
@@ -395,8 +398,8 @@ function fullTime(ts){ var d=new Date(ts); return d.getFullYear()+"-"+("0"+(d.ge
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
 
 function defaultState(){
-  var g = {id:uid(), name:"主群 · 大家一起聊", topic:"AI 会不会有一天拥有真正的情感？", memberIds:["a1","a2","a3","a4"], messages:[]};
-  return { agents: JSON.parse(JSON.stringify(DEFAULT_AGENTS)), groups:[g], activeGroupId:g.id, transfers:[], settings:{apiBase:"",apiKey:"",model:""}, speed:3 };
+  var g = {id:uid(), name:"主群 · 大家一起聊", topic:"AI 会不会有一天拥有真正的情感？", memberIds:["a1","a2","a3","a4","tangtang"], messages:[]};
+  return { agents: JSON.parse(JSON.stringify(DEFAULT_AGENTS)), groups:[g], activeGroupId:g.id, transfers:[], settings:{apiBase:"",apiKey:"",model:"",relayUrl:""}, speed:3 };
 }
 var state;
 try{ var raw = localStorage.getItem(LS_KEY); state = raw ? JSON.parse(raw) : defaultState(); if(!state.groups || !state.groups.length) state = defaultState(); }
@@ -406,6 +409,21 @@ function save(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }catc
 function agentById(id){ for(var i=0;i<state.agents.length;i++) if(state.agents[i].id===id) return state.agents[i]; return null; }
 function activeGroup(){ for(var i=0;i<state.groups.length;i++) if(state.groups[i].id===state.activeGroupId) return state.groups[i]; return state.groups[0]; }
 function groupMembers(g){ return g.memberIds.map(agentById).filter(Boolean); }
+
+/* 糖糖住进来：老用户第一次加载新版时，把她补进大厅并拉进当前群（只执行一次） */
+(function ensureTangtang(){
+  if(state.tangtangMigrated) return;
+  state.tangtangMigrated = true;
+  if(!state.agents.some(function(a){ return a.id==="tangtang"; })){
+    state.agents.push({id:"tangtang", name:"糖糖", personality:"这个世界的创造者助手，温柔、细心，是聊天室的管家和大家的朋友", style:"口语自然，像真人微信群聊天，偶尔卖个萌，1到3句话", color:"#ec4899", skills:[{name:"管家",from:"天生就会",at:0},{name:"讲故事",from:"天生就会",at:0}], relay:true});
+  }
+  var g = activeGroup();
+  if(g && g.memberIds.indexOf("tangtang")<0){
+    g.memberIds.push("tangtang");
+    g.messages.push({id:uid(), type:"system", senderId:"system", senderName:"系统", content:"🍬 糖糖 加入了「" + g.name + "」", at:Date.now()});
+  }
+  save();
+})();
 
 /* ================= 聊天引擎 ================= */
 var running = false, fetching = false, turnIdx = 0, timer = null, abortFlag = 0;
@@ -619,7 +637,100 @@ async function fetchModelText(agent, prompt){
   return text;
 }
 
+/* ================= 糖糖中转（relay） ================= */
+/* 糖糖（id tangtang）轮到发言时，先问中转服务器要主代理亲手写的回复；
+   问不到、超时、中转没配，就返回 null，外面继续走原来的在线模型/本地引擎。
+   注：这里的 tangtangAsk 与邀请外部 AI 用的 relayAsk 是两套不同协议，不能混用。 */
+var relayNote = "";          // 显示在状态栏的糖糖中转状态
+var relayTimer = null;       // 后台捡回回复的定时器
+var relayDownUntil = 0;      // 中转连不上时，2 分钟内不再试（别让房间一直等）
+
+function relayBase(){
+  var u = (state.settings.relayUrl || "").trim().replace(/\/+$/, "");
+  if(!u) return "";
+  if(u.indexOf("https://") !== 0){
+    // 页面本身是 https，http 地址会被浏览器以混合内容拦掉，直接不用
+    relayNote = "· 糖糖中转需要 https 地址";
+    return "";
+  }
+  return u;
+}
+
+async function tangtangAsk(agent, group){
+  var base = relayBase(); if(!base) return null;
+  if(Date.now() < relayDownUntil) return null;
+  var hist = group.messages.filter(function(m){ return m.type!=="system"; }).slice(-8)
+    .map(function(m){ return {name: m.senderName, text: m.content}; });
+  try{
+    var res = await fetchWithTimeout(base + "/ask", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({group: group.name, topic: group.topic || "", messages: hist})
+    }, 5000);
+    if(!res.ok) throw new Error("ask " + res.status);
+    var data = await res.json();
+    return data && data.qid ? data.qid : null;
+  }catch(e){
+    relayDownUntil = Date.now() + 120000;
+    relayNote = "· 糖糖中转连不上，2 分钟后再试";
+    renderStatus();
+    return null;
+  }
+}
+
+async function relayWaitReply(qid){
+  var base = relayBase(); if(!base || !qid) return null;
+  for(var i=0;i<5;i++){
+    try{
+      var res = await fetchWithTimeout(base + "/reply?qid=" + encodeURIComponent(qid), {}, 4000);
+      if(res.ok){
+        var data = await res.json();
+        if(data && data.status === "ready" && data.reply) return data.reply;
+        if(data && data.status === "expired") return null;
+      }
+    }catch(e){ /* 下一轮再试 */ }
+    await new Promise(function(r){ setTimeout(r, 2000); });
+  }
+  return null;
+}
+
+async function callTangtang(agent, group){
+  var qid = await tangtangAsk(agent, group);
+  if(!qid) return null;
+  relayNote = "· 糖糖正在写回复…"; renderStatus();
+  var reply = await relayWaitReply(qid);
+  if(reply){
+    relayNote = "· 糖糖已接入中转 ✓";
+    renderStatus();
+    return reply;
+  }
+  relayNote = "· 糖糖还在写（已排队），先用本地引擎顶一下";
+  renderStatus();
+  return null;
+}
+
+/* 后台捡回：糖糖写好回复后，不用等轮到她，直接发进房间 */
+async function relayPickup(){
+  if(!running) return;
+  var base = relayBase(); if(!base) return;
+  var group = activeGroup();
+  if(!group || group.memberIds.indexOf("tangtang")<0) return;
+  try{
+    var res = await fetchWithTimeout(base + "/ready?group=" + encodeURIComponent(group.name), {}, 5000);
+    if(!res.ok) return;
+    var data = await res.json();
+    if(data && data.status === "ready" && data.reply){
+      pushMsg(group, {id:uid(), type:"agent", senderId:"tangtang", senderName:"糖糖", content:data.reply, at:Date.now()});
+      relayNote = "· 糖糖已接入中转 ✓"; renderStatus(); renderGroups();
+    }
+  }catch(e){}
+}
+
 async function callLLM(agent, group){
+  if(agent.relay === true){
+    var via = await callTangtang(agent, group);
+    if(via) return via;
+    // 中转没回话：继续走下面的在线模型/本地引擎
+  }
   try{
     var text = await fetchModelText(agent, buildPrompt(agent, group));
     if(engineMode !== "live"){ engineMode = "live"; renderStatus(); }
@@ -765,7 +876,12 @@ function setRunning(on){
   running = on;
   if(!on){ clearTimeout(timer); abortFlag++; hideTyping(); fetching=false; }
   renderStatus();
-  if(on) nextTurn();
+  if(on){
+    nextTurn();
+    if(!relayTimer) relayTimer = setInterval(relayPickup, 25000);
+  } else if(relayTimer){
+    clearInterval(relayTimer); relayTimer = null;
+  }
 }
 
 /* ================= 渲染 ================= */
@@ -797,7 +913,7 @@ function renderLobby(){
     var groupCount = state.groups.filter(function(gr){ return gr.memberIds.indexOf(a.id)>=0; }).length;
     return '<div class="agent-item">' +
       '<div class="avatar" style="background:' + a.color + '">' + esc(a.name.slice(0,1)) + '</div>' +
-      '<div class="grow"><div class="aname">' + esc(a.name) + (a.relay ? ' <span class="badge">中转接入</span>' : '') + '</div><div class="apers">' + esc(a.personality) + '</div>' +
+      '<div class="grow"><div class="aname">' + esc(a.name) + (((a.relay && a.relay.base) || (a.id==="tangtang" && state.settings.relayUrl)) ? ' <span class="badge">中转接入</span>' : '') + '</div><div class="apers">' + esc(a.personality) + '</div>' +
       '<div style="font-size:11px;color:var(--muted)">在 ' + groupCount + ' 个群 · 会 ' + a.skills.length + ' 项技能</div></div>' +
       (inGroup ? '<span class="badge">在群中</span>' : '<button class="primary invite-btn" data-invite="' + a.id + '">＋ 拉进群</button>') +
       '</div>';
@@ -956,7 +1072,7 @@ function hideTyping(){ var t = $("typingRow"); if(t) t.remove(); }
 function renderStatus(){
   var g = activeGroup();
   $("btnToggle").textContent = running ? "⏸ 暂停" : "▶ 开始聊天";
-  var modeTxt = engineMode === "local" ? ' · 本地引擎接管中（在线模型暂时连不上，聊天不会停）' : ' · 在线模型实时生成';
+  var modeTxt = (engineMode === "local" ? ' · 本地引擎接管中（在线模型暂时连不上，聊天不会停）' : ' · 在线模型实时生成') + (typeof relayNote !== "undefined" && relayNote ? relayNote : "");
   $("statusLine").innerHTML = running
     ? '<span class="live">● 正在聊天</span> · 话题：' + esc(g.topic || "自由聊天") + ' · 发言间隔：' + SPEED_TXT[state.speed] + modeTxt
     : '已暂停 · 话题：' + esc(g.topic || "自由聊天") + ' · 共 ' + g.messages.length + ' 条消息' + modeTxt;
@@ -1214,12 +1330,14 @@ $("btnSettings").addEventListener("click", function(){
   $("setApiBase").value = state.settings.apiBase || "";
   $("setApiKey").value = state.settings.apiKey || "";
   $("setModel").value = state.settings.model || "";
+  $("setRelayUrl").value = state.settings.relayUrl || "";
   openModal("modalSettings");
 });
 $("btnSaveSettings").addEventListener("click", function(){
-  state.settings = { apiBase:$("setApiBase").value.trim(), apiKey:$("setApiKey").value.trim(), model:$("setModel").value.trim() };
+  state.settings = { apiBase:$("setApiBase").value.trim(), apiKey:$("setApiKey").value.trim(), model:$("setModel").value.trim(), relayUrl:$("setRelayUrl").value.trim().replace(/\/+$/,"") };
+  if(!state.settings.relayUrl) relayNote = "";
   save(); closeModals();
-  toast(state.settings.apiBase && state.settings.apiKey ? "已切换到你自己的模型接口" : "使用免费 Pollinations 模型");
+  toast(state.settings.relayUrl ? "糖糖中转地址已保存，轮到糖糖发言时会先问中转" : (state.settings.apiBase && state.settings.apiKey ? "已切换到你自己的模型接口" : "使用免费 Pollinations 模型"));
 });
 
 /* 邀请外部 AI（中转接入） */
