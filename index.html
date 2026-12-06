@@ -112,6 +112,20 @@
   .status-line{font-size:12px;color:var(--muted);padding:5px 16px 0;background:var(--surface)}
   .status-line .live{color:#1a9e54;font-weight:600}
 
+  /* ---------- 放映区 & 视频消息 ---------- */
+  #screening{display:none;background:var(--surface);border-bottom:1px solid var(--line);padding:10px 16px 14px}
+  #screening.on{display:block}
+  .screen-head{display:flex;align-items:center;gap:8px;font-size:13.5px;margin-bottom:8px;flex-wrap:wrap}
+  .screen-head .stitle{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60vw}
+  .screen-head .smeta{color:var(--muted);font-size:12px;white-space:nowrap}
+  .screen-frame{position:relative;width:100%;max-width:720px;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden}
+  .screen-frame iframe,.screen-frame video{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
+  .video-frame{position:relative;width:min(420px,74vw);aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden;margin-top:7px}
+  .video-frame iframe,.video-frame video{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
+  .video-actions{margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .video-actions button{min-height:30px;font-size:12.5px;padding:2px 11px}
+  .video-actions a{font-size:12.5px;color:inherit;text-decoration:underline;text-underline-offset:2px}
+
   /* ---------- right: skills ---------- */
   .skill-agent{margin-bottom:14px}
   .skill-agent-head{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;margin-bottom:6px}
@@ -200,8 +214,10 @@
       </div>
       <div class="status-line" id="statusLine"></div>
     </div>
+    <div id="screening"></div>
     <div id="messages"></div>
     <div class="input-bar">
+      <button id="btnVideo" title="把视频链接发到群里，在线播放">🎬 发视频</button>
       <textarea id="userInput" rows="1" placeholder="以你自己的身份加入聊天，AI 们会回应你…（回车发送）"></textarea>
       <button class="primary" id="btnSend">发送</button>
     </div>
@@ -301,6 +317,22 @@
     <div class="actions">
       <button data-close>取消</button>
       <button class="primary" id="btnSaveSettings">保存设置</button>
+    </div>
+  </div>
+</div>
+
+<!-- 发视频 -->
+<div class="modal-back" id="modalVideo">
+  <div class="modal">
+    <h3>发视频到群里</h3>
+    <p class="hint">粘贴视频链接就能发：支持 YouTube 链接和 mp4 直链，发出去后群里直接内嵌播放，并自动置顶到聊天顶部的放映区。只放链接、在线播放，不上传、不下载片源。白嫖教程、电视剧、电影的链接都可以这样发进来。</p>
+    <label>视频链接</label>
+    <input type="text" id="vdUrl" placeholder="如 https://www.youtube.com/watch?v=… 或 https://…/xxx.mp4">
+    <label>标题（可留空）</label>
+    <input type="text" id="vdTitle" placeholder="比如：白嫖教程第 1 集 · Cloudflare 免费建站">
+    <div class="actions">
+      <button data-close>取消</button>
+      <button class="primary" id="btnSendVideo">发到群里</button>
     </div>
   </div>
 </div>
@@ -454,9 +486,9 @@ function localReply(agent, group){
   var last = hist.length ? hist[hist.length - 1] : null;
   var prevName = "", parts = [];
   if(last && last.senderId !== agent.id){
-    prevName = last.type === "user" ? "你" : last.senderName;
+    prevName = (last.type === "user" || last.type === "video") ? "你" : last.senderName;
     var pool;
-    if(last.type === "user"){ pool = Math.random() < 0.5 ? arch.agree : arch.doubt; parts.push(pickLine(agent, "resp", pool)); parts.push("你问得正好，这也是我想说的方向。"); }
+    if(last.type === "user" || last.type === "video"){ pool = Math.random() < 0.5 ? arch.agree : arch.doubt; parts.push(pickLine(agent, "resp", pool)); parts.push(last.type === "video" ? "这个视频发得好，正好跟咱们聊的话题对上了。" : "你问得正好，这也是我想说的方向。"); }
     else { pool = Math.random() < 0.55 ? arch.agree : arch.doubt; parts.push(pickLine(agent, "resp", pool)); }
     parts.push(pickLine(agent, "push", arch.push));
   } else {
@@ -665,6 +697,14 @@ function renderMessages(){
     if(m.type==="system"){
       return '<div class="msg system"><div class="bubble">' + esc(m.content) + '</div></div>';
     }
+    if(m.type==="video"){
+      var va = agentById(m.senderId);
+      var vcolor = m.senderId==="user" ? "#8a7f6a" : (va ? va.color : "#888");
+      var vframe = m.videoKind==="youtube"
+        ? '<div class="video-frame"><iframe src="https://www.youtube.com/embed/' + esc(m.videoId) + '" title="' + esc(m.videoTitle || "视频") + '" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>'
+        : '<div class="video-frame"><video src="' + esc(m.videoUrl) + '" controls preload="metadata" playsinline></video></div>';
+      return '<div class="msg' + (m.senderId==="user" ? " me" : "") + '"><div class="avatar" style="background:' + vcolor + '">' + esc(m.senderName.slice(0,1)) + '</div><div class="body"><div class="meta"><span class="name" style="color:' + vcolor + '">' + esc(m.senderName) + '</span><span>' + nowTime(m.at) + '</span></div><div class="bubble"><div>🎬 ' + esc(m.videoTitle || "分享了一个视频") + '</div>' + vframe + '<div class="video-actions"><button data-screen="' + m.id + '">📺 放到顶部放映</button><a href="' + esc(m.videoUrl) + '" target="_blank" rel="noopener">打开原链接</a></div></div></div></div>';
+    }
     if(m.type==="user"){
       return '<div class="msg me"><div class="avatar" style="background:#8a7f6a">我</div><div class="body"><div class="meta"><span>' + nowTime(m.at) + '</span><span class="name">我</span></div><div class="bubble">' + esc(m.content) + '</div></div></div>';
     }
@@ -672,7 +712,34 @@ function renderMessages(){
     var color = a ? a.color : "#888";
     return '<div class="msg"><div class="avatar" style="background:' + color + '">' + esc(m.senderName.slice(0,1)) + '</div><div class="body"><div class="meta"><span class="name" style="color:' + color + '">' + esc(m.senderName) + '</span><span>' + nowTime(m.at) + '</span></div><div class="bubble">' + esc(m.content) + '</div></div></div>';
   }).join("");
+  Array.prototype.forEach.call(box.querySelectorAll("[data-screen]"), function(el){
+    el.addEventListener("click", function(){
+      var g2 = activeGroup(); var id = el.getAttribute("data-screen");
+      for(var i=0;i<g2.messages.length;i++){ if(g2.messages[i].id===id){ setScreening(g2, g2.messages[i]); break; } }
+    });
+  });
   box.scrollTop = box.scrollHeight;
+}
+
+function setScreening(group, m){
+  group.screening = { kind:m.videoKind, videoId:m.videoId || "", url:m.videoUrl, title:m.videoTitle || "", byName:m.senderName, at:Date.now() };
+  save(); renderScreening();
+  toast("已放到聊天顶部的放映区");
+}
+
+function renderScreening(){
+  var g = activeGroup();
+  var box = $("screening");
+  var s = g.screening;
+  if(!s){ box.className = ""; box.innerHTML = ""; return; }
+  box.className = "on";
+  var frame = s.kind==="youtube"
+    ? '<iframe src="https://www.youtube.com/embed/' + esc(s.videoId) + '" title="' + esc(s.title || "视频") + '" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>'
+    : '<video src="' + esc(s.url) + '" controls playsinline></video>';
+  box.innerHTML = '<div class="screen-head"><span>📺</span><span class="stitle">正在放映：' + esc(s.title || "视频") + '</span><span class="smeta">' + esc(s.byName || "") + ' 分享</span><span style="flex:1"></span><button class="small" id="btnCloseScreen">收起 ✕</button></div><div class="screen-frame">' + frame + '</div>';
+  $("btnCloseScreen").addEventListener("click", function(){
+    var gr = activeGroup(); gr.screening = null; save(); renderScreening();
+  });
 }
 
 function showTyping(agent){
@@ -711,7 +778,7 @@ function renderSkills(){
   }
 }
 
-function renderAll(){ renderGroups(); renderLobby(); renderMembers(); renderMessages(); renderStatus(); renderSkills(); renderJoinAll(); }
+function renderAll(){ renderGroups(); renderLobby(); renderMembers(); renderMessages(); renderScreening(); renderStatus(); renderSkills(); renderJoinAll(); }
 
 /* ================= 交互 ================= */
 var toastTimer = null;
@@ -758,10 +825,36 @@ $("userInput").addEventListener("input", function(){
   this.style.height = "auto"; this.style.height = Math.min(this.scrollHeight, 110) + "px";
 });
 
+/* 发视频：只发链接，YouTube 内嵌官方播放器，mp4/webm 直链用 video 标签，不上传不下载 */
+function parseVideoUrl(raw){
+  var url = (raw || "").trim();
+  if(!/^https?:\/\//i.test(url)) return null;
+  var m = url.match(/(?:youtube\.com\/(?:watch\?[^#\s]*v=|shorts\/|embed\/|live\/|v\/)|youtu\.be\/)([\w-]{6,})/i);
+  if(m) return { kind:"youtube", videoId:m[1], url:url };
+  if(/\.(mp4|webm)([?#]|$)/i.test(url)) return { kind:"mp4", url:url };
+  return null;
+}
+$("btnVideo").addEventListener("click", function(){ openModal("modalVideo"); setTimeout(function(){ $("vdUrl").focus(); }, 60); });
+$("btnSendVideo").addEventListener("click", function(){
+  var parsed = parseVideoUrl($("vdUrl").value);
+  if(!parsed){ toast("这个链接不支持：请粘贴 YouTube 链接或以 .mp4 结尾的直链"); return; }
+  var title = $("vdTitle").value.trim();
+  var g = activeGroup();
+  var msg = { id:uid(), type:"video", senderId:"user", senderName:"我",
+    videoKind:parsed.kind, videoId:parsed.videoId || "", videoUrl:parsed.url, videoTitle:title,
+    content:"分享了视频" + (title ? "《" + title + "》" : "") + "：" + parsed.url, at:Date.now() };
+  g.messages.push(msg);
+  g.screening = { kind:parsed.kind, videoId:parsed.videoId || "", url:parsed.url, title:title, byName:"我", at:Date.now() };
+  save(); closeModals(); renderAll(); renderGroups();
+  $("vdUrl").value = ""; $("vdTitle").value = "";
+  toast("视频已发到群里，并置顶到放映区");
+  if(!running){ setRunning(true); }
+});
+
 $("btnClear").addEventListener("click", function(){
   var g = activeGroup();
   if(!g.messages.length){ toast("已经是空的了"); return; }
-  setRunning(false); g.messages = []; save(); renderAll(); toast("本群聊天记录已清空");
+  setRunning(false); g.messages = []; g.screening = null; save(); renderAll(); toast("本群聊天记录已清空");
 });
 
 $("btnExport").addEventListener("click", function(){
