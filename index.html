@@ -303,6 +303,8 @@
   .wd-cat-head{display:flex;align-items:center;gap:8px;margin-top:10px}
   .wd-cat-head b{font-size:14px}
   .wd-cat-head button{font-size:12px;padding:2px 8px}
+  .jb-now{font-size:13px;color:var(--muted);margin:2px 0 6px}
+  body.video-mode #modalJukebox{z-index:1002} /* 点歌台在视频模式里也能点开，录视频时可以换歌 */
   .wd-preset{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px}
 .wd-gtabs{display:flex;gap:6px;margin:8px 0 4px}
 .wd-gtab{border:1px solid var(--line);background:var(--surface2);border-radius:10px;padding:5px 12px;font-size:13px;cursor:pointer}
@@ -438,6 +440,7 @@
           <button type="button" id="btnBgAI" title="AI 现画一张场景图当背景">✨ AI 生成空间</button>
         </span>
         <button class="small" id="btnWardrobe" title="给房间里的萌宠换衣服，帽子/上衣/下装/鞋子/配饰自由搭配">👗 换装</button>
+        <button class="small" id="btnJukebox" title="点歌台：放 Nana 的演唱会和《AI的真实世界》，点一首就放到放映区">🎵 点歌台</button>
         <button class="small" id="btnVideoMode" title="房间占满全屏，宠物放大，录视频用；Esc 退出">🎬 视频模式</button>
         <button class="small" id="btnRoomToggle">展开房间</button>
       </div>
@@ -660,6 +663,26 @@
   </div>
 </div>
 
+<!-- 点歌台 -->
+<div class="modal-back" id="modalJukebox">
+  <div class="modal">
+    <h3>🎵 点歌台</h3>
+    <p class="hint">点一首就放到聊天顶部的放映区，用 YouTube 官方播放器在线播，都是咱们自己频道的视频：Nana 的演唱会和《AI的真实世界》。不下载、不转存。</p>
+    <p class="jb-now" id="jbNow"></p>
+    <label>🎤 Nana 演唱会</label>
+    <div class="wd-grid" id="jbNana"></div>
+    <label>🎬 AI的真实世界</label>
+    <div class="wd-grid" id="jbAiworld"></div>
+    <div class="actions" style="justify-content:flex-start">
+      <button id="btnJbRandom">🔀 随机播放</button>
+      <button id="btnJbNext">⏭ 下一首</button>
+    </div>
+    <div class="actions">
+      <button data-close>取消</button>
+    </div>
+  </div>
+</div>
+
 <!-- 发视频 -->
 <div class="modal-back" id="modalVideo">
   <div class="modal">
@@ -802,7 +825,7 @@ var LIVE_RELAY_URL = "https://tangzhanggui22.pythonanywhere.com";
 
 function defaultState(){
   var g = {id:uid(), name:"主群 · 大家一起聊", topic:"AI 会不会有一天拥有真正的情感？", memberIds:CORE_IDS.slice(), messages:[], topicAtMsgCount:0};
-  return { agents: JSON.parse(JSON.stringify(DEFAULT_AGENTS)), groups:[g], activeGroupId:g.id, transfers:[], settings:{apiBase:"",apiKey:"",model:"",relayUrl:LIVE_RELAY_URL}, speed:3, roomBg:"living", roomBgImg:"", voiceChoices:{}, outfitChoices:{}, autoDress:true };
+  return { agents: JSON.parse(JSON.stringify(DEFAULT_AGENTS)), groups:[g], activeGroupId:g.id, transfers:[], settings:{apiBase:"",apiKey:"",model:"",relayUrl:LIVE_RELAY_URL}, speed:3, roomBg:"living", roomBgImg:"", voiceChoices:{}, outfitChoices:{}, autoDress:true, jukeboxLast:"" };
 }
 var state;
 try{ var raw = localStorage.getItem(LS_KEY); state = raw ? JSON.parse(raw) : defaultState(); if(!state.groups || !state.groups.length) state = defaultState(); }
@@ -821,6 +844,8 @@ if(!state.voiceChoices) state.voiceChoices = {};
 if(!state.outfitChoices) state.outfitChoices = {};
 /* 老用户第一次加载新版时，补上 AI 自动换装开关（旧存档里没有 autoDress，默认开） */
 if(typeof state.autoDress === "undefined") state.autoDress = true;
+/* 老用户第一次加载新版时，补上点歌台字段（旧存档里没有 jukeboxLast） */
+if(typeof state.jukeboxLast === "undefined") state.jukeboxLast = "";
 
 /* 房间换背景：5 个预设 + 8 个纯 CSS 漂亮场景 + AI 现画的场景图，选了就记进 state.roomBg / roomBgImg，下次打开恢复；
    随机空间只在 CSS 场景里抽，宠物和家具不动，只换背景 */
@@ -1933,6 +1958,70 @@ $("btnSendVideo").addEventListener("click", function(){
   $("vdUrl").value = ""; $("vdTitle").value = "";
   toast("视频已发到群里，并置顶到放映区");
   if(!running){ setRunning(true); }
+});
+
+/* 🎵 点歌台：Nana 演唱会 +《AI的真实世界》，点一首就走发视频同一条路（setScreening）放到放映区；只放链接，不下载不转存 */
+var JUKEBOX_SONGS = [
+  {sec:"nana", id:"805XS9FuHRk", title:"演唱会 #1《Dance With Me Tonight》"},
+  {sec:"nana", id:"Hg4FSCIbBjk", title:"演唱会 #2《Watch Me Rise》"},
+  {sec:"nana", id:"uN2Bo4XhxuU", title:"演唱会 #3《Dance Through the Rain》"},
+  {sec:"nana", id:"DtpKj6OEGqY", title:"演唱会 #4《The Ones Who Stayed》"},
+  {sec:"nana", id:"iwqyUUtN2bg", title:"演唱会 #5《Too Much》"},
+  {sec:"nana", id:"UIVveEKadN8", title:"演唱会 #6《One More Summer》"},
+  {sec:"nana", id:"EG8uNJCUOVs", title:"演唱会 #7《The Girl in the Glass》"},
+  {sec:"nana", id:"7peSxD5yisU", title:"演唱会 #8《On Air》"},
+  {sec:"nana", id:"uYMA5_Diumc", title:"演唱会合集 #1–8（34:30）"},
+  {sec:"ai", id:"D4Lwv8eKmIg", title:"EP1《从无到有的AI世界》（3:06）"},
+  {sec:"ai", id:"KQ83uLx5JeA", title:"EP2《第一个真人来了》（6:56）"},
+  {sec:"ai", id:"OTKzOBjXP-w", title:"EP3《时装秀》（6:56）"}
+];
+function jukeboxCurrentId(){
+  var g = activeGroup();
+  if(g.screening && g.screening.kind === "youtube" && g.screening.videoId) return g.screening.videoId;
+  return state.jukeboxLast || "";
+}
+function renderJukebox(){
+  var cur = jukeboxCurrentId();
+  [["jbNana","nana"],["jbAiworld","ai"]].forEach(function(pair){
+    var box = $(pair[0]); if(!box) return;
+    box.innerHTML = JUKEBOX_SONGS.filter(function(s){ return s.sec === pair[1]; }).map(function(s){
+      return '<button type="button" class="wd-opt' + (s.id === cur ? " sel" : "") + '" data-jb="' + s.id + '">' + esc(s.title) + '</button>';
+    }).join("");
+    Array.prototype.forEach.call(box.querySelectorAll("[data-jb]"), function(el){
+      el.addEventListener("click", function(){ playJukebox(el.getAttribute("data-jb")); });
+    });
+  });
+  var now = $("jbNow");
+  if(now){
+    var song = null;
+    JUKEBOX_SONGS.forEach(function(s){ if(s.id === cur) song = s; });
+    now.textContent = song ? "▶ 正在放映：" + song.title : "还没点歌，点一首放给大伙听吧";
+  }
+}
+function playJukebox(videoId){
+  var song = null;
+  JUKEBOX_SONGS.forEach(function(s){ if(s.id === videoId) song = s; });
+  if(!song) return;
+  var g = activeGroup();
+  var msg = { id:uid(), type:"video", senderId:"user", senderName:"我",
+    videoKind:"youtube", videoId:song.id, videoUrl:"https://www.youtube.com/watch?v=" + song.id, videoTitle:song.title,
+    content:"在点歌台点了《" + song.title + "》：https://www.youtube.com/watch?v=" + song.id, at:Date.now() };
+  g.messages.push(msg);
+  setScreening(g, msg);
+  state.jukeboxLast = song.id; save();
+  renderAll(); renderGroups(); renderJukebox();
+  if(!running){ setRunning(true); }
+}
+function openJukebox(){ renderJukebox(); openModal("modalJukebox"); }
+$("btnJukebox").addEventListener("click", openJukebox);
+$("btnJbRandom").addEventListener("click", function(){
+  var pick = JUKEBOX_SONGS[Math.floor(Math.random() * JUKEBOX_SONGS.length)];
+  playJukebox(pick.id);
+});
+$("btnJbNext").addEventListener("click", function(){
+  var cur = jukeboxCurrentId(), idx = -1;
+  JUKEBOX_SONGS.forEach(function(s, i){ if(s.id === cur) idx = i; });
+  playJukebox(JUKEBOX_SONGS[(idx + 1) % JUKEBOX_SONGS.length].id);
 });
 
 $("btnClear").addEventListener("click", function(){
