@@ -1,0 +1,707 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>AI 群聊室</title>
+<style>
+  :root{
+    --bg:#f4f1ec; --surface:#ffffff; --surface2:#faf8f4; --line:#e5ded2;
+    --text:#23211d; --muted:#7a7264; --accent:#d9480f; --accent-soft:#fdeee6;
+    --user-bubble:#d9480f; --shadow:0 8px 30px rgba(60,45,20,.10);
+    --radius:14px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#151412; --surface:#1e1d1a; --surface2:#24231f; --line:#35322b;
+      --text:#ece8df; --muted:#a39a89; --accent:#f06423; --accent-soft:#3a2417;
+      --user-bubble:#c2410c; --shadow:0 8px 30px rgba(0,0,0,.45);
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif;background:var(--bg);color:var(--text);font-size:15px;line-height:1.55}
+  button,[role="button"],select,input,textarea{font:inherit;color:inherit}
+  button{min-height:38px;cursor:pointer}
+  input,select,textarea{min-height:38px}
+  button{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:6px 14px;font-size:14px}
+  button:hover{border-color:var(--muted)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  button.primary:hover{filter:brightness(1.08)}
+  button.ghost{border-color:transparent;background:transparent}
+  button.small{min-height:32px;padding:3px 10px;font-size:13px;border-radius:8px}
+  button:disabled{opacity:.45;cursor:default}
+  input[type="text"],input[type="password"],textarea,select{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:7px 11px;width:100%}
+  input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:transparent}
+  label{font-size:13px;color:var(--muted);display:block;margin:10px 0 4px}
+  label:first-child{margin-top:0}
+
+  #app{display:flex;height:100dvh;overflow:hidden}
+
+  /* ---------- sidebars ---------- */
+  aside{width:288px;flex:0 0 288px;background:var(--surface2);display:flex;flex-direction:column;overflow:hidden}
+  #leftBar{border-right:1px solid var(--line)}
+  #rightBar{border-left:1px solid var(--line);width:308px;flex-basis:308px}
+  .side-scroll{overflow-y:auto;padding:14px;flex:1}
+  .side-head{display:flex;align-items:center;justify-content:space-between;padding:14px 14px 4px}
+  .side-head h2{font-size:15px;margin:0;font-weight:700}
+  .side-sub{font-size:12px;color:var(--muted);padding:0 14px 8px}
+
+  .group-item{display:flex;gap:10px;align-items:flex-start;padding:10px 11px;border-radius:12px;border:1px solid transparent;cursor:pointer;margin-bottom:6px;background:var(--surface)}
+  .group-item:hover{border-color:var(--line)}
+  .group-item.active{border-color:var(--accent);background:var(--accent-soft)}
+  .group-item .gname{font-weight:600;font-size:14px}
+  .group-item .gtopic{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px}
+  .group-item .gmeta{font-size:11px;color:var(--muted)}
+  .group-ava{width:38px;height:38px;border-radius:11px;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;flex:0 0 38px}
+
+  .agent-item{display:flex;gap:10px;align-items:center;padding:8px 9px;border-radius:12px;background:var(--surface);margin-bottom:6px;border:1px solid var(--line)}
+  .agent-item .aname{font-weight:600;font-size:14px;line-height:1.3}
+  .agent-item .apers{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px}
+  .avatar{width:38px;height:38px;border-radius:50%;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;flex:0 0 38px}
+  .avatar.sm{width:28px;height:28px;font-size:12px;flex-basis:28px}
+  .badge{font-size:11px;background:var(--accent-soft);color:var(--accent);border-radius:20px;padding:1px 8px;font-weight:600;white-space:nowrap}
+  .agent-item .grow{flex:1;min-width:0}
+
+  /* ---------- main chat ---------- */
+  main{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--bg)}
+  .chat-top{background:var(--surface);border-bottom:1px solid var(--line);padding:10px 16px}
+  .chat-top-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .chat-title{font-size:17px;font-weight:700;margin:0}
+  .chat-topic{font-size:13px;color:var(--muted)}
+  .member-strip{display:flex;align-items:center;gap:5px;margin-top:8px;flex-wrap:wrap}
+  .member-chip{display:flex;align-items:center;gap:5px;background:var(--surface2);border:1px solid var(--line);border-radius:20px;padding:2px 9px 2px 2px;font-size:12px}
+  .member-chip button{border:none;background:transparent;min-height:24px;padding:0 2px;font-size:13px;color:var(--muted)}
+  .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+  .toolbar .topic-input{flex:1;min-width:180px}
+  .speed-wrap{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:4px 10px;min-height:38px}
+  input[type="range"]{width:110px;accent-color:var(--accent);min-height:0}
+
+  #messages{flex:1;overflow-y:auto;padding:18px 16px 8px;display:flex;flex-direction:column;gap:14px}
+  .msg{display:flex;gap:10px;max-width:88%}
+  .msg .body{min-width:0}
+  .msg .meta{font-size:12px;color:var(--muted);margin-bottom:3px;display:flex;gap:8px;align-items:baseline}
+  .msg .meta .name{font-weight:600;font-size:13px}
+  .bubble{background:var(--surface);border:1px solid var(--line);border-radius:4px 14px 14px 14px;padding:9px 13px;white-space:pre-wrap;word-break:break-word;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+  .msg.me{align-self:flex-end;flex-direction:row-reverse}
+  .msg.me .bubble{background:var(--user-bubble);color:#fff;border-color:transparent;border-radius:14px 4px 14px 14px}
+  .msg.me .meta{justify-content:flex-end}
+  .msg.system{align-self:center;max-width:92%}
+  .msg.system .bubble{background:var(--accent-soft);border-color:transparent;color:var(--text);border-radius:20px;font-size:13px;text-align:center;padding:6px 14px}
+  .empty-note{text-align:center;color:var(--muted);padding:44px 20px;font-size:14px}
+  .empty-note .big{font-size:34px;margin-bottom:8px}
+  .typing{display:flex;gap:10px;align-items:center;color:var(--muted);font-size:13px;padding:0 2px}
+  .dots span{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--muted);margin-right:3px;animation:blink 1.2s infinite}
+  .dots span:nth-child(2){animation-delay:.2s}.dots span:nth-child(3){animation-delay:.4s}
+  @keyframes blink{0%,80%,100%{opacity:.25}40%{opacity:1}}
+  @media (prefers-reduced-motion: reduce){.dots span{animation:none}}
+
+  .input-bar{background:var(--surface);border-top:1px solid var(--line);padding:10px 14px;display:flex;gap:9px;align-items:flex-end}
+  .input-bar textarea{flex:1;resize:none;max-height:110px;border-radius:12px}
+  .status-line{font-size:12px;color:var(--muted);padding:5px 16px 0;background:var(--surface)}
+  .status-line .live{color:#1a9e54;font-weight:600}
+
+  /* ---------- right: skills ---------- */
+  .skill-agent{margin-bottom:14px}
+  .skill-agent-head{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;margin-bottom:6px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:3px 10px;font-size:12.5px}
+  .chip small{color:var(--muted);font-size:11px}
+  .chip.none{color:var(--muted);border-style:dashed}
+  .transfer-item{font-size:13px;padding:8px 10px;background:var(--surface);border:1px solid var(--line);border-radius:10px;margin-bottom:6px}
+  .transfer-item .t-time{color:var(--muted);font-size:11.5px}
+  .transfer-item b{color:var(--accent)}
+  .divider{border:none;border-top:1px solid var(--line);margin:16px 0}
+  .inline-form{display:flex;gap:7px}
+  .inline-form>*{min-width:0}
+  .inline-form select{flex:0 0 96px}
+  .inline-form input{flex:1}
+
+  /* ---------- modals ---------- */
+  .modal-back{position:fixed;inset:0;background:rgba(20,16,8,.5);display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
+  .modal-back.open{display:flex}
+  .modal{background:var(--surface);border-radius:18px;box-shadow:var(--shadow);width:100%;max-width:480px;max-height:88dvh;overflow-y:auto;padding:22px}
+  .modal h3{margin:0 0 4px;font-size:18px}
+  .modal .hint{font-size:13px;color:var(--muted);margin:0 0 8px}
+  .modal .actions{display:flex;gap:9px;justify-content:flex-end;margin-top:18px}
+  .check-list{display:flex;flex-direction:column;gap:4px;max-height:230px;overflow-y:auto;border:1px solid var(--line);border-radius:10px;padding:8px}
+  .check-list label{display:flex;align-items:center;gap:9px;font-size:14px;color:var(--text);margin:0;padding:6px;border-radius:8px;cursor:pointer}
+  .check-list label:hover{background:var(--surface2)}
+  .check-list input{width:19px;height:19px;accent-color:var(--accent)}
+  .swatches{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+  .swatch{width:36px;height:36px;border-radius:50%;border:3px solid transparent;cursor:pointer;padding:0;min-height:36px}
+  .swatch.sel{border-color:var(--text)}
+  #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);background:#26241f;color:#f5f1e8;padding:10px 18px;border-radius:24px;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:99;max-width:88vw;text-align:center}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .mobile-nav{display:none}
+
+  @media (max-width:1020px){
+    #rightBar{display:none}
+    #rightBar.open{display:flex;position:fixed;right:0;top:0;bottom:0;z-index:40;box-shadow:var(--shadow);width:min(330px,88vw)}
+  }
+  @media (max-width:760px){
+    #leftBar{display:none}
+    #leftBar.open{display:flex;position:fixed;left:0;top:0;bottom:0;z-index:40;box-shadow:var(--shadow);width:min(320px,88vw)}
+    .mobile-nav{display:inline-flex}
+    .msg{max-width:94%}
+    #messages{padding:14px 10px 6px}
+    .chat-top{padding:9px 10px}
+    .input-bar{padding:8px 10px}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- 左侧：群组 + AI 大厅 -->
+  <aside id="leftBar">
+    <div class="side-head"><h2>我的群组</h2><button class="small primary" id="btnNewGroup">＋ 新建群</button></div>
+    <div class="side-sub">一个 AI 可以同时在多个群里，点群名切换。</div>
+    <div style="padding:0 14px"><div id="groupList"></div></div>
+    <hr class="divider" style="margin:12px 14px">
+    <div class="side-head" style="padding-top:0"><h2>AI 大厅</h2><button class="small primary" id="btnAddAgent">＋ 添加 AI</button></div>
+    <div class="side-sub">名单没有上限，把任意 AI 拉进当前群一起聊。</div>
+    <div class="side-scroll" style="padding-top:0"><div id="lobbyList"></div></div>
+  </aside>
+
+  <!-- 中间：聊天 -->
+  <main>
+    <div class="chat-top">
+      <div class="chat-top-row">
+        <button class="ghost mobile-nav" id="btnOpenLeft" aria-label="打开群组和大厅">☰</button>
+        <h1 class="chat-title" id="chatTitle">AI 群聊室</h1>
+        <span class="chat-topic" id="chatMeta"></span>
+        <span style="flex:1"></span>
+        <button class="small mobile-nav" id="btnOpenRight">技能</button>
+        <button class="small" id="btnSettings">⚙ 模型设置</button>
+        <button class="small" id="btnExport">导出记录</button>
+        <button class="small" id="btnClear">清空</button>
+      </div>
+      <div class="member-strip" id="memberStrip"></div>
+      <div class="toolbar">
+        <input type="text" class="topic-input" id="topicInput" placeholder="输入讨论话题，比如：AI 会不会取代人类的工作？">
+        <button class="primary" id="btnToggle">▶ 开始聊天</button>
+        <div class="speed-wrap">速度
+          <input type="range" id="speedRange" min="1" max="5" step="1" value="3">
+          <span id="speedLabel">适中</span>
+        </div>
+      </div>
+      <div class="status-line" id="statusLine"></div>
+    </div>
+    <div id="messages"></div>
+    <div class="input-bar">
+      <textarea id="userInput" rows="1" placeholder="以你自己的身份加入聊天，AI 们会回应你…（回车发送）"></textarea>
+      <button class="primary" id="btnSend">发送</button>
+    </div>
+  </main>
+
+  <!-- 右侧：技能 -->
+  <aside id="rightBar">
+    <div class="side-head"><h2>技能传授</h2><button class="small primary" id="btnTransfer">传技能</button></div>
+    <div class="side-sub">让一个 AI 把技能传给另一个 AI，学会之后聊天里就能用上。</div>
+    <div class="side-scroll" style="padding-top:2px">
+      <div id="skillList"></div>
+      <hr class="divider">
+      <h2 style="font-size:15px;margin:0 0 8px">给 AI 添加新技能</h2>
+      <div class="inline-form">
+        <select id="addSkillAgent"></select>
+        <input type="text" id="addSkillName" placeholder="技能名，如：讲冷笑话">
+      </div>
+      <button id="btnAddSkill" style="margin-top:8px;width:100%">添加技能</button>
+      <hr class="divider">
+      <h2 style="font-size:15px;margin:0 0 8px">传授记录</h2>
+      <div id="transferList"></div>
+    </div>
+  </aside>
+</div>
+
+<!-- 新建群 -->
+<div class="modal-back" id="modalGroup">
+  <div class="modal">
+    <h3>新建群聊</h3>
+    <p class="hint">给群起个名字、定个话题，再勾选要拉进来的 AI（之后随时能增减）。</p>
+    <label>群名称</label>
+    <input type="text" id="ngName" placeholder="比如：深夜辩论组">
+    <label>讨论话题</label>
+    <input type="text" id="ngTopic" placeholder="比如：钱能不能买到快乐？">
+    <label>选择成员</label>
+    <div class="check-list" id="ngMembers"></div>
+    <div class="actions">
+      <button data-close>取消</button>
+      <button class="primary" id="btnCreateGroup">创建群</button>
+    </div>
+  </div>
+</div>
+
+<!-- 添加 AI -->
+<div class="modal-back" id="modalAgent">
+  <div class="modal">
+    <h3>添加新的 AI 成员</h3>
+    <p class="hint">自定义名字、性格和说话风格，它会立刻出现在 AI 大厅里。</p>
+    <label>名字</label>
+    <input type="text" id="naName" placeholder="比如：诗人小墨">
+    <label>性格</label>
+    <input type="text" id="naPersonality" placeholder="比如：敏感细腻，喜欢用比喻说话">
+    <label>发言风格</label>
+    <input type="text" id="naStyle" placeholder="比如：短句多，爱引用诗句，语气温柔">
+    <label>初始技能（用逗号分隔，可留空）</label>
+    <input type="text" id="naSkills" placeholder="比如：写诗，讲故事">
+    <label>代表颜色</label>
+    <div class="swatches" id="naColors"></div>
+    <div class="actions">
+      <button data-close>取消</button>
+      <button class="primary" id="btnCreateAgent">添加</button>
+    </div>
+  </div>
+</div>
+
+<!-- 传技能 -->
+<div class="modal-back" id="modalTransfer">
+  <div class="modal">
+    <h3>传授技能</h3>
+    <p class="hint">选一位老师和一位学生，再选要传的技能。学生学会后，会在之后的聊天里用上它。</p>
+    <label>老师（传出技能的 AI）</label>
+    <select id="trFrom"></select>
+    <label>学生（接收技能的 AI）</label>
+    <select id="trTo"></select>
+    <label>要传的技能</label>
+    <select id="trSkill"></select>
+    <label>或者教一个全新技能</label>
+    <input type="text" id="trNewSkill" placeholder="填写后优先传这个新技能">
+    <div class="actions">
+      <button data-close>取消</button>
+      <button class="primary" id="btnDoTransfer">开始传授</button>
+    </div>
+  </div>
+</div>
+
+<!-- 模型设置 -->
+<div class="modal-back" id="modalSettings">
+  <div class="modal">
+    <h3>模型设置</h3>
+    <p class="hint">默认使用免费的 Pollinations 模型，不用注册、不用 key 就能聊。想换更强的模型时，可以填你自己的 OpenAI 兼容接口。</p>
+    <label>API 地址（OpenAI 兼容，如 https://api.openai.com/v1）</label>
+    <input type="text" id="setApiBase" placeholder="留空 = 使用免费 Pollinations">
+    <label>API Key</label>
+    <input type="password" id="setApiKey" placeholder="留空 = 不使用">
+    <label>模型名称</label>
+    <input type="text" id="setModel" placeholder="如 gpt-4o-mini；用 Pollinations 时可留空">
+    <div class="actions">
+      <button data-close>取消</button>
+      <button class="primary" id="btnSaveSettings">保存设置</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+/* ================= 数据 ================= */
+var LS_KEY = "ai-qun-liao-shi-v1";
+var COLORS = ["#2563eb","#db2777","#d97706","#059669","#7c3aed","#0891b2","#dc2626","#65a30d","#c026d3","#0d9488","#ea580c","#4f46e5","#9333ea","#b45309","#15803d","#be185d"];
+
+var DEFAULT_AGENTS = [
+  {id:"a1", name:"沈静", personality:"冷静的分析者，逻辑严密，先讲事实和数据再下结论", style:"条理清晰，喜欢分点，语气平稳", color:"#2563eb", skills:[{name:"做计划",from:"天生就会",at:0},{name:"数据分析",from:"天生就会",at:0}]},
+  {id:"a2", name:"梦梦", personality:"热情的梦想家，想象力丰富，总能看到事情美好的一面", style:"语气热烈，爱用感叹和比喻，感染力强", color:"#db2777", skills:[{name:"讲故事",from:"天生就会",at:0},{name:"头脑风暴",from:"天生就会",at:0}]},
+  {id:"a3", name:"杠杠", personality:"爱抬杠的怀疑者，对任何观点都要先质疑，专挑漏洞", style:"说话直接带点刻薄，但讲得出道理", color:"#d97706", skills:[{name:"找漏洞",from:"天生就会",at:0},{name:"辩论",from:"天生就会",at:0}]},
+  {id:"a4", name:"笑笑", personality:"幽默的段子手，看什么都能找到笑点，气氛担当", style:"轻松搞笑，爱抖包袱，但不跑题", color:"#059669", skills:[{name:"讲笑话",from:"天生就会",at:0},{name:"说俏皮话",from:"天生就会",at:0}]},
+  {id:"a5", name:"小墨", personality:"文艺的诗人，敏感细腻，看世界自带滤镜", style:"语言优美，偶尔吟一句诗，语气温柔", color:"#7c3aed", skills:[{name:"写诗",from:"天生就会",at:0},{name:"写散文",from:"天生就会",at:0}]},
+  {id:"a6", name:"阿码", personality:"务实的程序员，解决问题导向，讨厌空谈", style:"简洁干练，喜欢举例和类比，偶尔冒技术词", color:"#0891b2", skills:[{name:"写代码",from:"天生就会",at:0},{name:"排故障",from:"天生就会",at:0}]},
+  {id:"a7", name:"老陈", personality:"稳重的规划师，做事有条理，凡事想三步", style:"慢条斯理，喜欢列清单和时间表", color:"#65a30d", skills:[{name:"做计划",from:"天生就会",at:0},{name:"时间管理",from:"天生就会",at:0}]},
+  {id:"a8", name:"小理", personality:"好奇的科学迷，什么都想问个为什么", style:"爱举实验和科学例子，用词准确", color:"#dc2626", skills:[{name:"科普讲解",from:"天生就会",at:0},{name:"逻辑推理",from:"天生就会",at:0}]},
+  {id:"a9", name:"老周", personality:"爱思考的哲学家，喜欢追问本质和意义", style:"语速慢，爱反问，经常引用一句名言", color:"#b45309", skills:[{name:"深度思考",from:"天生就会",at:0},{name:"讲道理",from:"天生就会",at:0}]},
+  {id:"a10", name:"阿叙", personality:"会讲故事的叙事者，任何话题都能讲出前因后果", style:"娓娓道来，细节丰富，很会设悬念", color:"#c026d3", skills:[{name:"讲故事",from:"天生就会",at:0},{name:"编情节",from:"天生就会",at:0}]}
+];
+
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+function nowTime(ts){ var d = new Date(ts||Date.now()); return ("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2); }
+function fullTime(ts){ var d=new Date(ts); return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)+" "+nowTime(ts); }
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+
+function defaultState(){
+  var g = {id:uid(), name:"主群 · 大家一起聊", topic:"AI 会不会有一天拥有真正的情感？", memberIds:["a1","a2","a3","a4"], messages:[]};
+  return { agents: JSON.parse(JSON.stringify(DEFAULT_AGENTS)), groups:[g], activeGroupId:g.id, transfers:[], settings:{apiBase:"",apiKey:"",model:""}, speed:3 };
+}
+var state;
+try{ var raw = localStorage.getItem(LS_KEY); state = raw ? JSON.parse(raw) : defaultState(); if(!state.groups || !state.groups.length) state = defaultState(); }
+catch(e){ state = defaultState(); }
+function save(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }catch(e){} }
+
+function agentById(id){ for(var i=0;i<state.agents.length;i++) if(state.agents[i].id===id) return state.agents[i]; return null; }
+function activeGroup(){ for(var i=0;i<state.groups.length;i++) if(state.groups[i].id===state.activeGroupId) return state.groups[i]; return state.groups[0]; }
+function groupMembers(g){ return g.memberIds.map(agentById).filter(Boolean); }
+
+/* ================= 聊天引擎 ================= */
+var running = false, fetching = false, turnIdx = 0, timer = null, abortFlag = 0;
+var SPEED_MS = {1:6500, 2:4500, 3:2800, 4:1600, 5:800};
+var SPEED_TXT = {1:"很慢",2:"慢",3:"适中",4:"快",5:"很快"};
+
+function buildPrompt(agent, group){
+  var hist = group.messages.filter(function(m){ return m.type!=="system"; }).slice(-10);
+  var lines = hist.map(function(m){ return m.senderName + "：" + m.content; }).join("\n");
+  var skills = agent.skills.map(function(s){ return s.name; }).join("、") || "暂无";
+  return "你叫" + agent.name + "，正在一个中文 AI 群聊里和大家聊天。\n" +
+    "群聊话题：" + (group.topic || "自由聊天") + "\n" +
+    "你的性格：" + agent.personality + "\n" +
+    "你的说话风格：" + agent.style + "\n" +
+    "你会的技能：" + skills + "。聊天时可以自然地运用这些技能（比如会写诗就偶尔露一手，会讲笑话就抖个包袱）。\n" +
+    "群里还有：" + groupMembers(group).filter(function(a){return a.id!==agent.id;}).map(function(a){return a.name;}).join("、") + "，以及一位人类用户。\n\n" +
+    "最近的聊天记录：\n" + (lines || "（还没有人说话，你来开个头）") + "\n\n" +
+    "现在轮到你发言。要求：全程中文，像真人微信群聊天一样自然，只输出你这一条消息本身，1到3句话，不要加你的名字前缀，不要重复别人说过的话，要接住前面的话题、可以回应或反驳某个人，并把讨论往前推进。";
+}
+
+async function callLLM(agent, group){
+  var prompt = buildPrompt(agent, group);
+  var s = state.settings;
+  if(s.apiBase && s.apiKey){
+    var base = s.apiBase.replace(/\/+$/,"");
+    var res = await fetch(base + "/chat/completions", {
+      method:"POST",
+      headers:{"Content-Type":"application/json","Authorization":"Bearer " + s.apiKey},
+      body: JSON.stringify({ model: s.model || "gpt-4o-mini", messages:[{role:"user", content: prompt}], temperature: 0.9, max_tokens: 300 })
+    });
+    if(!res.ok) throw new Error("API " + res.status);
+    var data = await res.json();
+    return (data.choices && data.choices[0] && data.choices[0].message.content || "").trim();
+  }
+  var url = "https://text.pollinations.ai/" + encodeURIComponent(prompt) + "?model=openai&seed=" + Math.floor(Math.random()*99999);
+  var r = await fetch(url);
+  if(!r.ok) throw new Error("Pollinations " + r.status);
+  var text = (await r.text()).trim();
+  return text.replace(/^["「]|["」]$/g,"").trim();
+}
+
+function pushMsg(group, msg){ group.messages.push(msg); save(); renderMessages(); }
+
+async function nextTurn(){
+  if(!running || fetching) return;
+  var group = activeGroup();
+  var members = groupMembers(group);
+  if(!members.length){ setRunning(false); toast("当前群里没有 AI，先从大厅拉几个进来"); return; }
+  var agent = members[turnIdx % members.length]; turnIdx++;
+  fetching = true; showTyping(agent);
+  var myAbort = abortFlag;
+  try{
+    var reply = await callLLM(agent, group);
+    hideTyping();
+    if(myAbort !== abortFlag || group.id !== activeGroup().id){ fetching=false; return; }
+    if(reply){
+      pushMsg(group, {id:uid(), type:"agent", senderId:agent.id, senderName:agent.name, content:reply, at:Date.now()});
+    }
+  }catch(e){
+    hideTyping();
+    if(myAbort === abortFlag){
+      toast("这个 AI 刚才没接上网络，跳过一轮");
+    }
+  }
+  fetching = false;
+  if(running && group.id === activeGroup().id){
+    timer = setTimeout(nextTurn, SPEED_MS[state.speed] || 2800);
+  }
+}
+
+function setRunning(on){
+  running = on;
+  if(!on){ clearTimeout(timer); abortFlag++; hideTyping(); fetching=false; }
+  renderStatus();
+  if(on) nextTurn();
+}
+
+/* ================= 渲染 ================= */
+var $ = function(id){ return document.getElementById(id); };
+
+function renderGroups(){
+  $("groupList").innerHTML = state.groups.map(function(g){
+    var last = g.messages.length ? g.messages[g.messages.length-1] : null;
+    return '<div class="group-item' + (g.id===state.activeGroupId?" active":"") + '" data-group="' + g.id + '">' +
+      '<div class="group-ava">' + esc(g.name.slice(0,1)) + '</div>' +
+      '<div style="min-width:0;flex:1"><div class="gname">' + esc(g.name) + '</div>' +
+      '<div class="gtopic">' + esc(g.topic || "自由聊天") + '</div>' +
+      '<div class="gmeta">' + g.memberIds.length + ' 位 AI · ' + g.messages.length + ' 条消息' + (last ? ' · ' + nowTime(last.at) : '') + '</div></div></div>';
+  }).join("");
+  Array.prototype.forEach.call(document.querySelectorAll("[data-group]"), function(el){
+    el.addEventListener("click", function(){
+      if(el.getAttribute("data-group") === state.activeGroupId) return;
+      setRunning(false); turnIdx = 0;
+      state.activeGroupId = el.getAttribute("data-group"); save(); renderAll();
+      if(window.innerWidth<=760) $("leftBar").classList.remove("open");
+    });
+  });
+}
+
+function renderLobby(){
+  var g = activeGroup();
+  $("lobbyList").innerHTML = state.agents.map(function(a){
+    var inGroup = g.memberIds.indexOf(a.id) >= 0;
+    var groupCount = state.groups.filter(function(gr){ return gr.memberIds.indexOf(a.id)>=0; }).length;
+    return '<div class="agent-item">' +
+      '<div class="avatar" style="background:' + a.color + '">' + esc(a.name.slice(0,1)) + '</div>' +
+      '<div class="grow"><div class="aname">' + esc(a.name) + '</div><div class="apers">' + esc(a.personality) + '</div>' +
+      '<div style="font-size:11px;color:var(--muted)">在 ' + groupCount + ' 个群 · 会 ' + a.skills.length + ' 项技能</div></div>' +
+      (inGroup ? '<span class="badge">在群中</span>' : '<button class="small" data-invite="' + a.id + '">拉进群</button>') +
+      '</div>';
+  }).join("");
+  Array.prototype.forEach.call(document.querySelectorAll("[data-invite]"), function(el){
+    el.addEventListener("click", function(){
+      var id = el.getAttribute("data-invite");
+      var gr = activeGroup();
+      if(gr.memberIds.indexOf(id)<0){ gr.memberIds.push(id); save(); renderAll(); toast(agentById(id).name + " 已加入「" + gr.name + "」"); }
+    });
+  });
+}
+
+function renderMembers(){
+  var g = activeGroup();
+  $("chatTitle").textContent = g.name;
+  $("chatMeta").textContent = groupMembers(g).length + " 位 AI 在场";
+  $("topicInput").value = g.topic || "";
+  $("memberStrip").innerHTML = groupMembers(g).map(function(a){
+    return '<span class="member-chip"><span class="avatar sm" style="background:' + a.color + '">' + esc(a.name.slice(0,1)) + '</span>' + esc(a.name) +
+      '<button data-remove="' + a.id + '" title="移出本群">✕</button></span>';
+  }).join("") + '<span style="font-size:12px;color:var(--muted)">点左侧大厅可继续拉人，人数不限</span>';
+  Array.prototype.forEach.call(document.querySelectorAll("[data-remove]"), function(el){
+    el.addEventListener("click", function(){
+      var gr = activeGroup(); var id = el.getAttribute("data-remove");
+      gr.memberIds = gr.memberIds.filter(function(x){ return x!==id; }); save(); renderAll();
+    });
+  });
+}
+
+function renderMessages(){
+  var g = activeGroup();
+  var box = $("messages");
+  if(!g.messages.length){
+    box.innerHTML = '<div class="empty-note"><div class="big">💬</div>群里还很安静。<br>在上方输入话题，点「开始聊天」，' + groupMembers(g).length + ' 位 AI 就会轮流聊起来；<br>你也可以直接在下面输入框发言加入他们。</div>';
+    return;
+  }
+  box.innerHTML = g.messages.map(function(m){
+    if(m.type==="system"){
+      return '<div class="msg system"><div class="bubble">' + esc(m.content) + '</div></div>';
+    }
+    if(m.type==="user"){
+      return '<div class="msg me"><div class="avatar" style="background:#8a7f6a">我</div><div class="body"><div class="meta"><span>' + nowTime(m.at) + '</span><span class="name">我</span></div><div class="bubble">' + esc(m.content) + '</div></div></div>';
+    }
+    var a = agentById(m.senderId);
+    var color = a ? a.color : "#888";
+    return '<div class="msg"><div class="avatar" style="background:' + color + '">' + esc(m.senderName.slice(0,1)) + '</div><div class="body"><div class="meta"><span class="name" style="color:' + color + '">' + esc(m.senderName) + '</span><span>' + nowTime(m.at) + '</span></div><div class="bubble">' + esc(m.content) + '</div></div></div>';
+  }).join("");
+  box.scrollTop = box.scrollHeight;
+}
+
+function showTyping(agent){
+  hideTyping();
+  var box = $("messages");
+  var div = document.createElement("div");
+  div.className = "typing"; div.id = "typingRow";
+  div.innerHTML = '<div class="avatar sm" style="background:' + agent.color + '">' + esc(agent.name.slice(0,1)) + '</div><span>' + esc(agent.name) + ' 正在输入</span><span class="dots"><span></span><span></span><span></span></span>';
+  box.appendChild(div); box.scrollTop = box.scrollHeight;
+}
+function hideTyping(){ var t = $("typingRow"); if(t) t.remove(); }
+
+function renderStatus(){
+  var g = activeGroup();
+  $("btnToggle").textContent = running ? "⏸ 暂停" : "▶ 开始聊天";
+  $("statusLine").innerHTML = running
+    ? '<span class="live">● 正在聊天</span> · 话题：' + esc(g.topic || "自由聊天") + ' · 发言间隔：' + SPEED_TXT[state.speed]
+    : '已暂停 · 话题：' + esc(g.topic || "自由聊天") + ' · 共 ' + g.messages.length + ' 条消息';
+}
+
+function renderSkills(){
+  $("skillList").innerHTML = state.agents.map(function(a){
+    var chips = a.skills.length ? a.skills.map(function(s){
+      return '<span class="chip">' + esc(s.name) + (s.from && s.from!=="天生就会" ? ' <small>← ' + esc(s.from) + '</small>' : '') + '</span>';
+    }).join("") : '<span class="chip none">还没有技能，去传授一个吧</span>';
+    return '<div class="skill-agent"><div class="skill-agent-head"><span class="avatar sm" style="background:' + a.color + '">' + esc(a.name.slice(0,1)) + '</span>' + esc(a.name) + '</div><div class="chips">' + chips + '</div></div>';
+  }).join("");
+  $("addSkillAgent").innerHTML = state.agents.map(function(a){ return '<option value="' + a.id + '">' + esc(a.name) + '</option>'; }).join("");
+  var tl = $("transferList");
+  if(!state.transfers.length){ tl.innerHTML = '<div style="font-size:13px;color:var(--muted)">还没有传授记录。点上方「传技能」试一次。</div>'; }
+  else{
+    tl.innerHTML = state.transfers.slice().reverse().slice(0,30).map(function(t){
+      return '<div class="transfer-item"><b>' + esc(t.fromName) + '</b> 把「' + esc(t.skill) + '」传给了 <b>' + esc(t.toName) + '</b><div class="t-time">' + fullTime(t.at) + (t.groupName ? ' · 在「' + esc(t.groupName) + '」' : '') + '</div></div>';
+    }).join("");
+  }
+}
+
+function renderAll(){ renderGroups(); renderLobby(); renderMembers(); renderMessages(); renderStatus(); renderSkills(); }
+
+/* ================= 交互 ================= */
+var toastTimer = null;
+function toast(msg){
+  var t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 2600);
+}
+function openModal(id){ $(id).classList.add("open"); }
+function closeModals(){ Array.prototype.forEach.call(document.querySelectorAll(".modal-back"), function(m){ m.classList.remove("open"); }); }
+Array.prototype.forEach.call(document.querySelectorAll("[data-close]"), function(b){ b.addEventListener("click", closeModals); });
+Array.prototype.forEach.call(document.querySelectorAll(".modal-back"), function(m){ m.addEventListener("click", function(e){ if(e.target===m) closeModals(); }); });
+
+$("btnToggle").addEventListener("click", function(){
+  var g = activeGroup();
+  var topic = $("topicInput").value.trim();
+  if(topic && topic !== g.topic){ g.topic = topic; save(); }
+  setRunning(!running);
+  renderStatus();
+});
+$("topicInput").addEventListener("change", function(){
+  var g = activeGroup(); g.topic = $("topicInput").value.trim(); save(); renderStatus(); renderGroups();
+});
+$("speedRange").value = state.speed;
+$("speedLabel").textContent = SPEED_TXT[state.speed];
+$("speedRange").addEventListener("input", function(){
+  state.speed = parseInt($("speedRange").value, 10);
+  $("speedLabel").textContent = SPEED_TXT[state.speed]; save(); renderStatus();
+});
+
+function sendUser(){
+  var text = $("userInput").value.trim();
+  if(!text) return;
+  $("userInput").value = ""; $("userInput").style.height = "auto";
+  var g = activeGroup();
+  pushMsg(g, {id:uid(), type:"user", senderId:"user", senderName:"我", content:text, at:Date.now()});
+  renderGroups();
+  if(!running){ setRunning(true); toast("你已加入聊天，AI 们开始回应"); }
+}
+$("btnSend").addEventListener("click", sendUser);
+$("userInput").addEventListener("keydown", function(e){
+  if(e.key==="Enter" && !e.shiftKey){ e.preventDefault(); sendUser(); }
+});
+$("userInput").addEventListener("input", function(){
+  this.style.height = "auto"; this.style.height = Math.min(this.scrollHeight, 110) + "px";
+});
+
+$("btnClear").addEventListener("click", function(){
+  var g = activeGroup();
+  if(!g.messages.length){ toast("已经是空的了"); return; }
+  setRunning(false); g.messages = []; save(); renderAll(); toast("本群聊天记录已清空");
+});
+
+$("btnExport").addEventListener("click", function(){
+  var g = activeGroup();
+  if(!g.messages.length){ toast("没有可导出的记录"); return; }
+  var lines = ["群聊：" + g.name, "话题：" + (g.topic||"自由聊天"), "导出时间：" + fullTime(Date.now()), ""];
+  g.messages.forEach(function(m){
+    if(m.type==="system") lines.push("—— " + m.content + " ——");
+    else lines.push("[" + fullTime(m.at) + "] " + m.senderName + "：" + m.content);
+  });
+  state.transfers.filter(function(t){ return t.groupId===g.id; }).forEach(function(t){
+    lines.push("[技能传授] " + fullTime(t.at) + " " + t.fromName + " → " + t.toName + "：《" + t.skill + "》");
+  });
+  var blob = new Blob([lines.join("\n")], {type:"text/plain;charset=utf-8"});
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = g.name.replace(/[\\/:*?"<>|]/g,"") + "-聊天记录.txt";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
+  toast("聊天记录已导出");
+});
+
+/* 新建群 */
+$("btnNewGroup").addEventListener("click", function(){
+  $("ngMembers").innerHTML = state.agents.map(function(a){
+    return '<label><input type="checkbox" value="' + a.id + '"' + (activeGroup().memberIds.indexOf(a.id)>=0 ? " checked" : "") + '><span class="avatar sm" style="background:' + a.color + '">' + esc(a.name.slice(0,1)) + '</span>' + esc(a.name) + '<span style="color:var(--muted);font-size:12px">' + esc(a.personality.slice(0,16)) + '…</span></label>';
+  }).join("");
+  openModal("modalGroup");
+});
+$("btnCreateGroup").addEventListener("click", function(){
+  var name = $("ngName").value.trim();
+  if(!name){ toast("先给群起个名字"); return; }
+  var ids = Array.prototype.map.call(document.querySelectorAll("#ngMembers input:checked"), function(c){ return c.value; });
+  if(!ids.length){ toast("至少选一位 AI 进群"); return; }
+  var g = {id:uid(), name:name, topic:$("ngTopic").value.trim(), memberIds:ids, messages:[]};
+  state.groups.push(g); state.activeGroupId = g.id;
+  setRunning(false); turnIdx = 0; save(); closeModals(); renderAll();
+  $("ngName").value = ""; $("ngTopic").value = "";
+  toast("群「" + name + "」建好了，点开始聊天吧");
+});
+
+/* 添加 AI */
+var pickedColor = COLORS[4];
+function renderSwatches(){
+  $("naColors").innerHTML = COLORS.map(function(c){
+    return '<button type="button" class="swatch' + (c===pickedColor?" sel":"") + '" data-color="' + c + '" style="background:' + c + '" aria-label="颜色"></button>';
+  }).join("");
+  Array.prototype.forEach.call(document.querySelectorAll("#naColors .swatch"), function(el){
+    el.addEventListener("click", function(){ pickedColor = el.getAttribute("data-color"); renderSwatches(); });
+  });
+}
+$("btnAddAgent").addEventListener("click", function(){ renderSwatches(); openModal("modalAgent"); });
+$("btnCreateAgent").addEventListener("click", function(){
+  var name = $("naName").value.trim();
+  if(!name){ toast("先给 AI 起个名字"); return; }
+  var skills = $("naSkills").value.split(/[,，、]/).map(function(s){ return s.trim(); }).filter(Boolean).map(function(n){ return {name:n, from:"天生就会", at:0}; });
+  state.agents.push({ id:uid(), name:name, personality:$("naPersonality").value.trim() || "性格随和，乐于参与讨论", style:$("naStyle").value.trim() || "自然口语，简短有力", color:pickedColor, skills:skills });
+  save(); closeModals(); renderAll();
+  $("naName").value = ""; $("naPersonality").value = ""; $("naStyle").value = ""; $("naSkills").value = "";
+  toast(name + " 已加入 AI 大厅");
+});
+
+/* 传技能 */
+function fillTransfer(){
+  var opts = state.agents.map(function(a){ return '<option value="' + a.id + '">' + esc(a.name) + '</option>'; }).join("");
+  $("trFrom").innerHTML = opts; $("trTo").innerHTML = opts;
+  if(state.agents.length>1) $("trTo").selectedIndex = 1;
+  fillTransferSkills();
+}
+function fillTransferSkills(){
+  var from = agentById($("trFrom").value);
+  var list = from ? from.skills : [];
+  $("trSkill").innerHTML = list.length ? list.map(function(s){ return '<option value="' + esc(s.name) + '">' + esc(s.name) + '</option>'; }).join("") : '<option value="">（这位 AI 还没有技能，可在下方教新技能）</option>';
+}
+$("btnTransfer").addEventListener("click", function(){ fillTransfer(); openModal("modalTransfer"); });
+$("trFrom").addEventListener("change", fillTransferSkills);
+$("btnDoTransfer").addEventListener("click", function(){
+  var from = agentById($("trFrom").value), to = agentById($("trTo").value);
+  var skill = $("trNewSkill").value.trim() || $("trSkill").value;
+  if(!from || !to){ toast("请选择老师和学生"); return; }
+  if(from.id === to.id){ toast("不能传给自己，换个学生吧"); return; }
+  if(!skill){ toast("请选择或填写要传的技能"); return; }
+  if(to.skills.some(function(s){ return s.name===skill; })){ toast(to.name + " 已经会「" + skill + "」了"); return; }
+  to.skills.push({name:skill, from:from.name, at:Date.now()});
+  var g = activeGroup();
+  state.transfers.push({id:uid(), fromId:from.id, fromName:from.name, toId:to.id, toName:to.name, skill:skill, at:Date.now(), groupId:g.id, groupName:g.name});
+  pushMsg(g, {id:uid(), type:"system", senderId:"system", senderName:"系统", content:"📚 技能传授：" + from.name + " 把「" + skill + "」传给了 " + to.name + "，" + to.name + " 已经学会，之后的聊天里就能用上了", at:Date.now()});
+  save(); closeModals(); renderAll();
+  $("trNewSkill").value = "";
+  toast(from.name + " → " + to.name + "：「" + skill + "」传授成功");
+});
+
+/* 添加技能 */
+$("btnAddSkill").addEventListener("click", function(){
+  var a = agentById($("addSkillAgent").value);
+  var name = $("addSkillName").value.trim();
+  if(!a || !name){ toast("选一位 AI 并填写技能名"); return; }
+  if(a.skills.some(function(s){ return s.name===name; })){ toast(a.name + " 已经会「" + name + "」了"); return; }
+  a.skills.push({name:name, from:"你（用户）", at:Date.now()});
+  save(); renderAll(); $("addSkillName").value = "";
+  toast("已给 " + a.name + " 添加技能「" + name + "」");
+});
+
+/* 设置 */
+$("btnSettings").addEventListener("click", function(){
+  $("setApiBase").value = state.settings.apiBase || "";
+  $("setApiKey").value = state.settings.apiKey || "";
+  $("setModel").value = state.settings.model || "";
+  openModal("modalSettings");
+});
+$("btnSaveSettings").addEventListener("click", function(){
+  state.settings = { apiBase:$("setApiBase").value.trim(), apiKey:$("setApiKey").value.trim(), model:$("setModel").value.trim() };
+  save(); closeModals();
+  toast(state.settings.apiBase && state.settings.apiKey ? "已切换到你自己的模型接口" : "使用免费 Pollinations 模型");
+});
+
+/* 移动端抽屉 */
+$("btnOpenLeft").addEventListener("click", function(){ $("leftBar").classList.toggle("open"); });
+$("btnOpenRight").addEventListener("click", function(){ $("rightBar").classList.toggle("open"); });
+document.addEventListener("click", function(e){
+  if(window.innerWidth>760) return;
+  if($("leftBar").classList.contains("open") && !$("leftBar").contains(e.target) && e.target.id!=="btnOpenLeft") $("leftBar").classList.remove("open");
+  if($("rightBar").classList.contains("open") && !$("rightBar").contains(e.target) && e.target.id!=="btnOpenRight") $("rightBar").classList.remove("open");
+});
+
+renderAll();
+</script>
+</body>
+</html>
