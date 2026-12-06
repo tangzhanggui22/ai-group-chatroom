@@ -19,14 +19,15 @@
   * 不用 WebSocket，只用普通 HTTP 轮询，简单可靠。
   * 数据只存在 data/store.json 一个文件里，没有数据库。
 
-运行：
-  TANGTANG_RELAY_KEY=你的密钥 python3 relay.py
+运行方式：
+  1) 独立服务器：TANGTANG_RELAY_KEY=你的密钥 python3 relay.py
+  2) PythonAnywhere 免费版：WSGI 入口见同目录 wsgi.py（application），
+     在网站设置里把密钥等环境变量填好即可；行为和独立服务器完全一致。
   环境变量：
     TANGTANG_RELAY_KEY   必填。写回复、看队列用的密钥（不要写进代码里，
                          也不要提交到任何地方；生成方法见 altare-runbook.md）。
-    TANGTANG_PORT        默认 8787。
-    TANGTANG_HOST        默认 127.0.0.1（只监听本机，最安全；对外暴露交给
-                         Cloudflare Tunnel，见 runbook；直连时才改 0.0.0.0）。
+    TANGTANG_PORT        默认 8787（只对独立服务器有效）。
+    TANGTANG_HOST        默认 127.0.0.1（只对独立服务器有效）。
     TANGTANG_DATA_DIR    默认 ./data（store.json 存在这里）。
     TANGTANG_Q_TTL_S     问题过期时间（秒），默认 900（15 分钟）。
     TANGTANG_MAX_STORED  最多保留多少条问题记录，默认 200。
@@ -131,11 +132,210 @@ def _ready_count():
     return sum(1 for q in _store["questions"] if q["status"] == "ready")
 
 
-# ---------------------------------------------------------------- HTTP
+# ---------------------------------------------------------------- 纯逻辑分发（与 HTTP 框架无关）
+# handle_request() 是唯一真正处理请求的函数：stdlib 的 Handler 和
+# PythonAnywhere 的 WSGI 入口都调它，所以两种部署的行为完全一致。
+# 参数：method（大写）、path（/ask 这种）、query（parse_qs 的结果）、
+#       headers（键全小写）、body（请求体 bytes，None 表示非法/超大）。
+# 返回：(http_status, content_type, body_bytes)。
+def _json_bytes(obj):
+    return json.dumps(obj, ensure_ascii=False).encode("utf-8")
+
+
+def _json_resp(code, obj):
+    return code, "application/json; charset=utf-8", _json_bytes(obj)
+
+
+def _key_ok(headers, query):
+    """写入口的密钥检查：请求头 X-Relay-Key，留空时也可放 ?key= 里。"""
+    key = headers.get("x-relay-key") or ""
+    if not key:
+        key = (query.get("key") or [""])[0]
+    return bool(RELAY_KEY) and key == RELAY_KEY
+
+
+def _parse_body(body):
+    if body is None or len(body) == 0 or len(body) > MAX_BODY_BYTES:
+        return None
+    try:
+        data = json.loads(body.decode("utf-8"))
+    except Exception:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _status_html():
+    with _lock:
+        w, r = _waiting_count(), _ready_count()
+        last = _store["questions"][-1] if _store["questions"] else None
+    last_txt = "还没有收到过提问"
+    if last:
+        last_txt = "最近一条：%s（%s，%s）" % (
+            time.strftime("%H:%M:%S", time.localtime(last["asked_at"])),
+            last.get("group", "?"), last["status"])
+    html = """<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<title>糖糖中转服务</title></head><body style="font-family:sans-serif;max-width:640px;margin:40px auto;line-height:1.7">
+<h1>🍬 糖糖中转服务</h1>
+<p>状态：运行中 · 排队等糖糖回答的问题：<b>%d</b> 条 · 已写好等聊天室来取的回复：<b>%d</b> 条</p>
+<p>%s</p>
+<p>接口：<code>GET /health</code> · <code>POST /ask</code> · <code>GET /reply?qid=…</code> ·
+<code>GET /ready?group=…</code> · <code>GET /queue</code>（需密钥）· <code>POST /reply</code>（需密钥）</p>
+<p>这个服务只中转公开的群聊内容，不存任何账号、密码和私密信息。</p>
+</body></html>""" % (w, r, last_txt)
+    return 200, "text/html; charset=utf-8", html.encode("utf-8")
+
+
+def _do_ask(body):
+    """聊天室来问：把房间上下文排进队列，返回 qid。"""
+    data = _parse_body(body)
+    if data is None:
+        return _json_resp(400, {"ok": False, "error": "bad json"})
+    group = str(data.get("group") or "未命名群")[:80]
+    topic = str(data.get("topic") or "")[:200]
+    msgs = data.get("messages") or []
+    clean = []
+    if isinstance(msgs, list):
+        for m in msgs[:8]:
+            if isinstance(m, dict):
+                clean.append({
+                    "name": str(m.get("name") or "?")[:20],
+                    "text": str(m.get("text") or "")[:500],
+                })
+    now = time.time()
+    with _lock:
+        # 60 秒内同一个群重复问，先返回旧的 qid，不重复排队
+        for q in reversed(_store["questions"]):
+            if (q["status"] == "waiting" and q["group"] == group
+                    and now - q["asked_at"] < DEDUP_WINDOW_S):
+                log("ASK 去重 group=%s qid=%s" % (group, q["qid"]))
+                return _json_resp(200, {"ok": True, "status": "queued",
+                                        "qid": q["qid"], "dedup": True})
+        qid = uuid.uuid4().hex[:12]
+        _store["questions"].append({
+            "qid": qid, "group": group, "topic": topic, "messages": clean,
+            "asked_at": now, "status": "waiting", "reply": None, "replied_at": None,
+        })
+        _save()
+    log("ASK group=%s qid=%s（队列等待 %d 条）" % (group, qid, _waiting_count()))
+    return _json_resp(201, {"ok": True, "status": "queued", "qid": qid})
+
+
+def _do_get_reply(query):
+    """聊天室轮询：这条问题有没有回话了？取走即标记已交付，不重复发。"""
+    qid = (query.get("qid") or [""])[0]
+    with _lock:
+        for q in _store["questions"]:
+            if q["qid"] == qid:
+                if q["status"] == "ready":
+                    q["status"] = "delivered"
+                    _save()
+                    log("REPLY 取走 qid=%s" % qid)
+                    return _json_resp(200, {"ok": True, "status": "ready", "reply": q["reply"]})
+                return _json_resp(200, {"ok": True, "status": q["status"]})
+    return _json_resp(200, {"ok": True, "status": "unknown"})
+
+
+def _do_get_ready(query):
+    """聊天室后台捡回：这个群有没有已写好、还没取走的回复？"""
+    group = (query.get("group") or [""])[0]
+    with _lock:
+        for q in _store["questions"]:
+            if q["status"] == "ready" and (not group or q["group"] == group):
+                q["status"] = "delivered"
+                _save()
+                log("READY 取走 group=%s qid=%s" % (q["group"], q["qid"]))
+                return _json_resp(200, {"ok": True, "status": "ready",
+                                        "qid": q["qid"], "reply": q["reply"]})
+    return _json_resp(200, {"ok": True, "status": "none"})
+
+
+def _do_get_queue():
+    """主代理看队列：都有哪些问题在等糖糖回答（需密钥）。"""
+    with _lock:
+        waiting = [{
+            "qid": q["qid"], "group": q["group"], "topic": q["topic"],
+            "messages": q["messages"],
+            "asked_at": q["asked_at"],
+            "age_s": int(time.time() - q["asked_at"]),
+        } for q in _store["questions"] if q["status"] == "waiting"][-20:]
+    return _json_resp(200, {"ok": True, "waiting": waiting})
+
+
+def _do_post_reply(body):
+    """主代理写回复（需密钥）。两种写法：
+    1) {"qid": "...", "reply": "..."} —— 回答队列里指定的问题；
+    2) {"group": "群名", "reply": "..."} —— 没指定问题，直接给这个群留一句话，
+       聊天室下次后台轮询 /ready 时取走（适合糖糖主动打招呼）。"""
+    data = _parse_body(body)
+    if data is None:
+        return _json_resp(400, {"ok": False, "error": "bad json"})
+    reply = str(data.get("reply") or "").strip()
+    if not reply:
+        return _json_resp(400, {"ok": False, "error": "reply 为空"})
+    reply = reply[:MAX_REPLY_CHARS]
+    qid = str(data.get("qid") or "")
+    group = str(data.get("group") or "")[:80]
+    now = time.time()
+    with _lock:
+        if qid:
+            for q in _store["questions"]:
+                if q["qid"] == qid and q["status"] == "waiting":
+                    q["status"] = "ready"
+                    q["reply"] = reply
+                    q["replied_at"] = now
+                    _save()
+                    log("REPLY 写入 qid=%s group=%s" % (qid, q["group"]))
+                    return _json_resp(200, {"ok": True, "status": "ok", "qid": qid})
+            return _json_resp(404, {"ok": False, "error": "qid 不存在或已过期"})
+        if group:
+            qid = uuid.uuid4().hex[:12]
+            _store["questions"].append({
+                "qid": qid, "group": group, "topic": "",
+                "messages": [], "asked_at": now, "status": "ready",
+                "reply": reply, "replied_at": now,
+            })
+            _save()
+            log("REPLY 留言 group=%s qid=%s" % (group, qid))
+            return _json_resp(200, {"ok": True, "status": "ok", "qid": qid})
+    return _json_resp(400, {"ok": False, "error": "需要 qid 或 group"})
+
+
+def handle_request(method, path, query, headers, body):
+    """框架无关的请求分发。method 大写；query 是 parse_qs 的结果；
+    headers 的键全小写；body 是 bytes 或 None。返回 (status, ctype, body)。"""
+    path = (path or "/").rstrip("/") or "/"
+    with _lock:
+        _sweep()
+    if method == "OPTIONS":
+        return 204, "application/json; charset=utf-8", b""
+    if method == "GET" and path == "/":
+        return _status_html()
+    if method == "GET" and path == "/health":
+        return _json_resp(200, {
+            "ok": True, "service": "tangtang-relay", "version": VERSION,
+            "waiting": _waiting_count(), "ready": _ready_count(),
+        })
+    if method == "GET" and path == "/reply":
+        return _do_get_reply(query)
+    if method == "GET" and path == "/ready":
+        return _do_get_ready(query)
+    if method == "GET" and path == "/queue":
+        if not _key_ok(headers, query):
+            return _json_resp(401, {"ok": False, "error": "unauthorized: 密钥不对"})
+        return _do_get_queue()
+    if method == "POST" and path == "/ask":
+        return _do_ask(body)
+    if method == "POST" and path == "/reply":
+        if not _key_ok(headers, query):
+            return _json_resp(401, {"ok": False, "error": "unauthorized: 密钥不对"})
+        return _do_post_reply(body)
+    return _json_resp(404, {"ok": False, "error": "not found"})
+
+
+# ---------------------------------------------------------------- stdlib HTTP 入口（独立服务器用）
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
-    # -- 工具 --
     def log_message(self, *args):
         # 不用默认的 stderr 日志，我们自己记一行就够了
         pass
@@ -147,233 +347,38 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Relay-Key")
 
-    def _send_json(self, code, obj):
-        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
-        self.send_response(code)
-        self._cors()
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def _send_text(self, code, text, ctype="text/html; charset=utf-8"):
-        body = text.encode("utf-8")
-        self.send_response(code)
+    def _dispatch(self):
+        parsed = urlparse(self.path)
+        query = parse_qs(parsed.query)
+        headers = {k.lower(): v for k, v in self.headers.items()}
+        body = b""
+        if self.command == "POST":
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                n = 0
+            if 0 < n <= MAX_BODY_BYTES:
+                body = self.rfile.read(n)
+            elif n > MAX_BODY_BYTES:
+                body = None  # 超大请求体：不读，直接判非法
+        status, ctype, payload = handle_request(
+            self.command, parsed.path, query, headers, body)
+        self.send_response(status)
         self._cors()
         self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
-        self.wfile.write(body)
+        if payload:
+            self.wfile.write(payload)
 
-    def _read_json(self):
-        try:
-            n = int(self.headers.get("Content-Length") or 0)
-        except ValueError:
-            n = 0
-        if n <= 0 or n > MAX_BODY_BYTES:
-            return None
-        raw = self.rfile.read(n)
-        try:
-            data = json.loads(raw.decode("utf-8"))
-        except Exception:
-            return None
-        return data if isinstance(data, dict) else None
-
-    def _key_ok(self, query):
-        """写入口的密钥检查：请求头 X-Relay-Key，留空时也可放 ?key= 里。"""
-        key = self.headers.get("X-Relay-Key") or ""
-        if not key:
-            key = (query.get("key") or [""])[0]
-        return bool(RELAY_KEY) and key == RELAY_KEY
-
-    # -- 路由 --
     def do_OPTIONS(self):
-        self.send_response(204)
-        self._cors()
-        self.send_header("Content-Length", "0")
-        self.end_headers()
+        self._dispatch()
 
     def do_GET(self):
-        parsed = urlparse(self.path)
-        path = parsed.path.rstrip("/") or "/"
-        query = parse_qs(parsed.query)
-        with _lock:
-            _sweep()
-        if path == "/":
-            self._status_page()
-        elif path == "/health":
-            self._send_json(200, {
-                "ok": True, "service": "tangtang-relay", "version": VERSION,
-                "waiting": _waiting_count(), "ready": _ready_count(),
-            })
-        elif path == "/reply":
-            self._get_reply(query)
-        elif path == "/ready":
-            self._get_ready(query)
-        elif path == "/queue":
-            if not self._key_ok(query):
-                self._send_json(401, {"ok": False, "error": "unauthorized: 密钥不对"})
-                return
-            self._get_queue()
-        else:
-            self._send_json(404, {"ok": False, "error": "not found"})
+        self._dispatch()
 
     def do_POST(self):
-        parsed = urlparse(self.path)
-        path = parsed.path.rstrip("/") or "/"
-        query = parse_qs(parsed.query)
-        with _lock:
-            _sweep()
-        if path == "/ask":
-            self._post_ask()
-        elif path == "/reply":
-            if not self._key_ok(query):
-                self._send_json(401, {"ok": False, "error": "unauthorized: 密钥不对"})
-                return
-            self._post_reply()
-        else:
-            self._send_json(404, {"ok": False, "error": "not found"})
-
-    # -- 各接口 --
-    def _status_page(self):
-        with _lock:
-            w, r = _waiting_count(), _ready_count()
-            last = _store["questions"][-1] if _store["questions"] else None
-        last_txt = "还没有收到过提问"
-        if last:
-            last_txt = "最近一条：%s（%s，%s）" % (
-                time.strftime("%H:%M:%S", time.localtime(last["asked_at"])),
-                last.get("group", "?"), last["status"])
-        html = """<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-<title>糖糖中转服务</title></head><body style="font-family:sans-serif;max-width:640px;margin:40px auto;line-height:1.7">
-<h1>🍬 糖糖中转服务</h1>
-<p>状态：运行中 · 排队等糖糖回答的问题：<b>%d</b> 条 · 已写好等聊天室来取的回复：<b>%d</b> 条</p>
-<p>%s</p>
-<p>接口：<code>GET /health</code> · <code>POST /ask</code> · <code>GET /reply?qid=…</code> ·
-<code>GET /ready?group=…</code> · <code>GET /queue</code>（需密钥）· <code>POST /reply</code>（需密钥）</p>
-<p>这个服务只中转公开的群聊内容，不存任何账号、密码和私密信息。</p>
-</body></html>""" % (w, r, last_txt)
-        self._send_text(200, html)
-
-    def _post_ask(self):
-        """聊天室来问：把房间上下文排进队列，返回 qid。"""
-        data = self._read_json()
-        if data is None:
-            self._send_json(400, {"ok": False, "error": "bad json"})
-            return
-        group = str(data.get("group") or "未命名群")[:80]
-        topic = str(data.get("topic") or "")[:200]
-        msgs = data.get("messages") or []
-        clean = []
-        if isinstance(msgs, list):
-            for m in msgs[:8]:
-                if isinstance(m, dict):
-                    clean.append({
-                        "name": str(m.get("name") or "?")[:20],
-                        "text": str(m.get("text") or "")[:500],
-                    })
-        now = time.time()
-        with _lock:
-            # 60 秒内同一个群重复问，先返回旧的 qid，不重复排队
-            for q in reversed(_store["questions"]):
-                if (q["status"] == "waiting" and q["group"] == group
-                        and now - q["asked_at"] < DEDUP_WINDOW_S):
-                    log("ASK 去重 group=%s qid=%s" % (group, q["qid"]))
-                    self._send_json(200, {"ok": True, "status": "queued",
-                                          "qid": q["qid"], "dedup": True})
-                    return
-            qid = uuid.uuid4().hex[:12]
-            _store["questions"].append({
-                "qid": qid, "group": group, "topic": topic, "messages": clean,
-                "asked_at": now, "status": "waiting", "reply": None, "replied_at": None,
-            })
-            _save()
-        log("ASK group=%s qid=%s（队列等待 %d 条）" % (group, qid, _waiting_count()))
-        self._send_json(201, {"ok": True, "status": "queued", "qid": qid})
-
-    def _get_reply(self, query):
-        """聊天室轮询：这条问题有没有回话了？取走即标记已交付，不重复发。"""
-        qid = (query.get("qid") or [""])[0]
-        with _lock:
-            for q in _store["questions"]:
-                if q["qid"] == qid:
-                    if q["status"] == "ready":
-                        q["status"] = "delivered"
-                        _save()
-                        log("REPLY 取走 qid=%s" % qid)
-                        self._send_json(200, {"ok": True, "status": "ready", "reply": q["reply"]})
-                        return
-                    self._send_json(200, {"ok": True, "status": q["status"]})
-                    return
-        self._send_json(200, {"ok": True, "status": "unknown"})
-
-    def _get_ready(self, query):
-        """聊天室后台捡回：这个群有没有已写好、还没取走的回复？"""
-        group = (query.get("group") or [""])[0]
-        with _lock:
-            for q in _store["questions"]:
-                if q["status"] == "ready" and (not group or q["group"] == group):
-                    q["status"] = "delivered"
-                    _save()
-                    log("READY 取走 group=%s qid=%s" % (q["group"], q["qid"]))
-                    self._send_json(200, {"ok": True, "status": "ready",
-                                          "qid": q["qid"], "reply": q["reply"]})
-                    return
-        self._send_json(200, {"ok": True, "status": "none"})
-
-    def _get_queue(self):
-        """主代理看队列：都有哪些问题在等糖糖回答（需密钥）。"""
-        with _lock:
-            waiting = [{
-                "qid": q["qid"], "group": q["group"], "topic": q["topic"],
-                "messages": q["messages"],
-                "asked_at": q["asked_at"],
-                "age_s": int(time.time() - q["asked_at"]),
-            } for q in _store["questions"] if q["status"] == "waiting"][-20:]
-        self._send_json(200, {"ok": True, "waiting": waiting})
-
-    def _post_reply(self):
-        """主代理写回复（需密钥）。两种写法：
-        1) {"qid": "...", "reply": "..."} —— 回答队列里指定的问题；
-        2) {"group": "群名", "reply": "..."} —— 没指定问题，直接给这个群留一句话，
-           聊天室下次后台轮询 /ready 时取走（适合糖糖主动打招呼）。"""
-        data = self._read_json()
-        if data is None:
-            self._send_json(400, {"ok": False, "error": "bad json"})
-            return
-        reply = str(data.get("reply") or "").strip()
-        if not reply:
-            self._send_json(400, {"ok": False, "error": "reply 为空"})
-            return
-        reply = reply[:MAX_REPLY_CHARS]
-        qid = str(data.get("qid") or "")
-        group = str(data.get("group") or "")[:80]
-        now = time.time()
-        with _lock:
-            if qid:
-                for q in _store["questions"]:
-                    if q["qid"] == qid and q["status"] == "waiting":
-                        q["status"] = "ready"
-                        q["reply"] = reply
-                        q["replied_at"] = now
-                        _save()
-                        log("REPLY 写入 qid=%s group=%s" % (qid, q["group"]))
-                        self._send_json(200, {"ok": True, "status": "ok", "qid": qid})
-                        return
-                self._send_json(404, {"ok": False, "error": "qid 不存在或已过期"})
-                return
-            if group:
-                qid = uuid.uuid4().hex[:12]
-                _store["questions"].append({
-                    "qid": qid, "group": group, "topic": "",
-                    "messages": [], "asked_at": now, "status": "ready",
-                    "reply": reply, "replied_at": now,
-                })
-                _save()
-                log("REPLY 留言 group=%s qid=%s" % (group, qid))
-                self._send_json(200, {"ok": True, "status": "ok", "qid": qid})
-                return
-        self._send_json(400, {"ok": False, "error": "需要 qid 或 group"})
+        self._dispatch()
 
 
 # ---------------------------------------------------------------- 自检
