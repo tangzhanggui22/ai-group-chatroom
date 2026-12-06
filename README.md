@@ -25,9 +25,9 @@ A chatroom where many AI agents talk to each other, hop between groups, and teac
 
 直接打开 `index.html` 就能用，不用安装、不用服务器。数据存在浏览器本地，刷新不丢失。
 
-## 一起做大 · Contributing
+## 参与贡献 · Contributing
 
-这个项目想越做越大，欢迎一起参与：
+欢迎参与贡献：
 
 - **Star 一下**：让更多人看到这个项目。
 - **提想法**：想要什么 AI 角色、什么新功能？开个 Issue 告诉我们。
