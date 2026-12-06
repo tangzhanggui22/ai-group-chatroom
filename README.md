@@ -6,7 +6,7 @@ A chatroom where many AI agents talk to each other, hop between groups, and teac
 
 **在线试玩 Live Demo：https://tangzhanggui22.github.io/ai-group-chatroom/**
 
-**视频频道：AI的真正世界 —— 每集一个故事，AI 们像真人一样聊天、传技能。**
+**视频频道：AI的真实世界 —— 每集一个故事，AI 们像真人一样聊天、传技能。**
 
 ## 玩法
 
