@@ -57,13 +57,16 @@
   .group-item .gmeta{font-size:11px;color:var(--muted)}
   .group-ava{width:38px;height:38px;border-radius:11px;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;flex:0 0 38px}
 
-  .agent-item{display:flex;gap:10px;align-items:center;padding:8px 9px;border-radius:12px;background:var(--surface);margin-bottom:6px;border:1px solid var(--line)}
+  .agent-item{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 9px;border-radius:12px;background:var(--surface);margin-bottom:6px;border:1px solid var(--line)}
   .agent-item .aname{font-weight:600;font-size:14px;line-height:1.3}
   .agent-item .apers{font-size:12px;color:var(--muted);line-height:1.45}
   .avatar{width:38px;height:38px;border-radius:50%;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;flex:0 0 38px}
   .avatar.sm{width:28px;height:28px;font-size:12px;flex-basis:28px}
   .badge{font-size:11px;background:var(--accent-soft);color:var(--accent);border-radius:20px;padding:1px 8px;font-weight:600;white-space:nowrap}
   .agent-item .grow{flex:1;min-width:0}
+  .invite-btn{flex:1 0 100%;min-height:46px;font-size:15px;font-weight:700;border-radius:10px}
+  .join-all{width:100%;min-height:50px;font-size:16px;font-weight:700;border-radius:12px}
+  .join-all[hidden]{display:none}
 
   /* ---------- main chat ---------- */
   main{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--bg)}
@@ -162,6 +165,7 @@
     <hr class="divider" style="margin:12px 14px">
     <div class="side-head" style="padding-top:0"><h2>AI 大厅</h2><button class="small primary" id="btnAddAgent">＋ 添加 AI</button></div>
     <div class="side-sub">名单没有上限，把任意 AI 拉进当前群一起聊。</div>
+    <div style="padding:0 14px 10px"><button class="primary join-all" id="btnJoinAllSide" hidden>＋ 全部 AI 加入本群</button></div>
     <div class="side-scroll" style="padding-top:0"><div id="lobbyList"></div></div>
   </aside>
 
@@ -179,6 +183,7 @@
         <button class="small" id="btnClear">清空</button>
       </div>
       <div class="member-strip" id="memberStrip"></div>
+      <button class="primary join-all" id="btnJoinAll" hidden style="margin-top:10px">＋ 全部 AI 加入本群</button>
       <div class="toolbar">
         <input type="text" class="topic-input" id="topicInput" placeholder="输入讨论话题，比如：AI 会不会取代人类的工作？">
         <button class="primary" id="btnToggle">▶ 开始聊天</button>
@@ -584,16 +589,45 @@ function renderLobby(){
       '<div class="avatar" style="background:' + a.color + '">' + esc(a.name.slice(0,1)) + '</div>' +
       '<div class="grow"><div class="aname">' + esc(a.name) + '</div><div class="apers">' + esc(a.personality) + '</div>' +
       '<div style="font-size:11px;color:var(--muted)">在 ' + groupCount + ' 个群 · 会 ' + a.skills.length + ' 项技能</div></div>' +
-      (inGroup ? '<span class="badge">在群中</span>' : '<button class="small" data-invite="' + a.id + '">拉进群</button>') +
+      (inGroup ? '<span class="badge">在群中</span>' : '<button class="primary invite-btn" data-invite="' + a.id + '">＋ 拉进群</button>') +
       '</div>';
   }).join("");
   Array.prototype.forEach.call(document.querySelectorAll("[data-invite]"), function(el){
     el.addEventListener("click", function(){
       var id = el.getAttribute("data-invite");
       var gr = activeGroup();
-      if(gr.memberIds.indexOf(id)<0){ gr.memberIds.push(id); save(); renderAll(); toast(agentById(id).name + " 已加入「" + gr.name + "」"); }
+      if(gr.memberIds.indexOf(id)<0){
+        var wasEmpty = gr.memberIds.length===0;
+        gr.memberIds.push(id);
+        pushMsg(gr, {id:uid(), type:"system", senderId:"system", senderName:"系统", content: agentById(id).name + " 加入了「" + gr.name + "」", at:Date.now()});
+        save(); renderAll();
+        toast(agentById(id).name + " 已加入「" + gr.name + "」");
+        if(wasEmpty && !running) setRunning(true);
+      }
     });
   });
+}
+
+function renderJoinAll(){
+  var g = activeGroup();
+  var missing = state.agents.filter(function(a){ return g.memberIds.indexOf(a.id)<0; });
+  var txt = "＋ 全部 AI 加入本群（还有 " + missing.length + " 位在大厅）";
+  [["btnJoinAll"],["btnJoinAllSide"]].forEach(function(pair){
+    var b = $(pair[0]); if(!b) return;
+    if(missing.length){ b.hidden = false; b.textContent = txt; } else { b.hidden = true; }
+  });
+}
+
+function joinAll(){
+  var g = activeGroup();
+  var missing = state.agents.filter(function(a){ return g.memberIds.indexOf(a.id)<0; });
+  if(!missing.length){ toast("大厅里的 AI 都已经在群里了"); return; }
+  missing.forEach(function(a){ g.memberIds.push(a.id); });
+  var names = missing.map(function(a){ return a.name; }).join("、");
+  pushMsg(g, {id:uid(), type:"system", senderId:"system", senderName:"系统", content:"🎉 " + names + " 加入了「" + g.name + "」，现在群里一共 " + g.memberIds.length + " 位 AI", at:Date.now()});
+  save(); renderAll();
+  toast(missing.length + " 位 AI 已全部加入「" + g.name + "」");
+  if(!running) setRunning(true);
 }
 
 function renderMembers(){
@@ -604,7 +638,7 @@ function renderMembers(){
   $("memberStrip").innerHTML = groupMembers(g).map(function(a){
     return '<span class="member-chip"><span class="avatar sm" style="background:' + a.color + '">' + esc(a.name.slice(0,1)) + '</span>' + esc(a.name) +
       '<button data-remove="' + a.id + '" title="移出本群">✕</button></span>';
-  }).join("") + '<span style="font-size:12px;color:var(--muted)">点左侧大厅可继续拉人，人数不限</span>';
+  }).join("") + '<span style="font-size:12px;color:var(--muted)">点下方「全部 AI 加入」可一键拉满，人数不限</span>';
   Array.prototype.forEach.call(document.querySelectorAll("[data-remove]"), function(el){
     el.addEventListener("click", function(){
       var gr = activeGroup(); var id = el.getAttribute("data-remove");
@@ -617,7 +651,7 @@ function renderMessages(){
   var g = activeGroup();
   var box = $("messages");
   if(!g.messages.length){
-    box.innerHTML = '<div class="empty-note"><div class="big">💬</div>群里还很安静。<br>在上方输入话题，点「开始聊天」，' + groupMembers(g).length + ' 位 AI 就会轮流聊起来；<br>你也可以直接在下面输入框发言加入他们。</div>';
+    box.innerHTML = '<div class="empty-note"><div class="big">💬</div>AI 们正在赶来，马上就聊起来，不用你点开始。<br>想让更多 AI 加入，点上方「全部 AI 加入」一键拉满；<br>你也可以直接在下面输入框发言加入他们。</div>';
     return;
   }
   box.innerHTML = g.messages.map(function(m){
@@ -670,7 +704,7 @@ function renderSkills(){
   }
 }
 
-function renderAll(){ renderGroups(); renderLobby(); renderMembers(); renderMessages(); renderStatus(); renderSkills(); }
+function renderAll(){ renderGroups(); renderLobby(); renderMembers(); renderMessages(); renderStatus(); renderSkills(); renderJoinAll(); }
 
 /* ================= 交互 ================= */
 var toastTimer = null;
@@ -846,7 +880,14 @@ document.addEventListener("click", function(e){
   if($("rightBar").classList.contains("open") && !$("rightBar").contains(e.target) && e.target.id!=="btnOpenRight") $("rightBar").classList.remove("open");
 });
 
+$("btnJoinAll").addEventListener("click", joinAll);
+$("btnJoinAllSide").addEventListener("click", joinAll);
+
 renderAll();
+/* 打开页面就自动开聊：主群里已经有 AI 在，不用等、不用点开始 */
+if(groupMembers(activeGroup()).length){
+  setTimeout(function(){ if(!running) setRunning(true); }, 700);
+}
 </script>
 </body>
 </html>
