@@ -768,6 +768,9 @@
 
 <script>
 "use strict";
+/* $ helper must be defined before its first use (background buttons at ~line 846
+   call it; it used to live at ~line 1539, which killed the whole script). */
+var $ = function(id){ return document.getElementById(id); };
 if ('serviceWorker' in navigator) { window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(()=>{})); }
 /* ================= 数据 ================= */
 var LS_KEY = "ai-qun-liao-shi-v1";
@@ -1536,7 +1539,7 @@ function setRunning(on){
 }
 
 /* ================= 渲染 ================= */
-var $ = function(id){ return document.getElementById(id); };
+/* ($ helper now lives at the top of the script; the duplicate here was removed) */
 
 /* 接入方式角标：直连标 API，中转标 中转，本地成员不标 */
 function viaBadge(a){
