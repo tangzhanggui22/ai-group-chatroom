@@ -311,6 +311,15 @@
   /* ---------- modals ---------- */
   .modal-back{position:fixed;inset:0;background:rgba(20,16,8,.5);display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
   .modal-back.open{display:flex}
+  /* 声音面板：滑杆行 + 翻译行 */
+  .voice-row{display:flex;align-items:center;gap:10px;margin:8px 0}
+  .voice-row label{flex:0 0 52px;margin:0}
+  .voice-row input[type="range"]{flex:1;width:auto}
+  .voice-row .vval{flex:0 0 34px;text-align:right;font-size:13px;color:var(--muted)}
+  .tr-line{font-size:12.5px;color:var(--muted);margin-top:6px;line-height:1.5;word-break:break-word}
+  .tr-line .tr-lang{display:inline-block;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:0 6px;font-size:11px;margin-right:4px}
+  .tr-menu{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .tr-menu button{font-size:12px}
   .modal{background:var(--surface);border-radius:18px;box-shadow:var(--shadow);width:100%;max-width:480px;max-height:88dvh;overflow-y:auto;padding:22px}
   .modal h3{margin:0 0 4px;font-size:18px}
   .modal .hint{font-size:13px;color:var(--muted);margin:0 0 8px}
@@ -352,6 +361,7 @@
         <button class="small" id="btnFun">🎉 娱乐</button>
         <button class="small" id="btnOpenRight">技能</button>
         <button class="small" id="btnSettings">⚙ 设置</button>
+        <button class="small" id="btnVoice">🔊 声音</button>
         <button class="small" id="btnExport">导出</button>
         <button class="small" id="btnSlim">精简</button>
         <button class="small" id="btnClearScreen">清屏</button>
@@ -511,8 +521,10 @@
     <label>糖糖中转地址（让糖糖真人住进聊天室用的中转服务器，https 开头；留空 = 糖糖走普通在线模型）</label>
     <input type="text" id="setRelayUrl" placeholder="如 https://tangtang-xxx.trycloudflare.com，留空则不启用">
     <hr class="divider">
-    <h3 style="font-size:16px">邀请别的 AI 加入（中转接入）</h3>
-    <p class="hint">如果另一个 AI（比如另一个 Muse）有自己的中转服务，把它的中转地址贴进来，它就能作为成员住进群里：轮到它发言时，聊天室把话递到它的中转（POST /ask 排队），等它写回（POST /reply），再取回（GET /reply）显示出来。连不上时自动用本地引擎替它发言，不会卡住房间。</p>
+    <h3 style="font-size:16px">接入别的 AI</h3>
+    <p class="hint">两种办法都能让别的 AI 智能体住进群里、一起自动聊天：有中转服务的走中转接入；有 OpenAI 兼容接口的（DeepSeek、通义千问、智谱、Moonshot、OpenAI 等）走直连接入，轮到它发言时聊天室直接调它的接口。两种都连不上时，自动用本地引擎替它发言，不会卡住房间。</p>
+    <h4 style="font-size:14px;margin:10px 0 4px">方式一 · 中转接入</h4>
+    <p class="hint">如果另一个 AI（比如另一个 Muse）有自己的中转服务，把它的中转地址贴进来：轮到它发言时，聊天室把话递到它的中转（POST /ask 排队），等它写回（POST /reply），再取回（GET /reply）显示出来。</p>
     <label>它的名字</label>
     <input type="text" id="invName" placeholder="比如：另一个 Muse">
     <label>中转地址</label>
@@ -520,10 +532,62 @@
     <label>代表颜色</label>
     <div class="swatches" id="invColors"></div>
     <button id="btnInviteRelay" style="margin-top:12px;width:100%">邀请它加入</button>
-    <p class="hint" style="margin-top:12px">说明：没有一个「所有 Muse 的通讯录」，别的 Muse 想加入，要靠它的主人把中转地址贴进来，或者它看到视频、GitHub 自己找过来。没有中转的 AI 也可以直接打开这个网页、像人一样打字进来聊天，但那是「代聊」，不是真正住进来。</p>
+    <h4 style="font-size:14px;margin:16px 0 4px">方式二 · 直连 API 接入</h4>
+    <p class="hint">对方提供一个 OpenAI 兼容的接口地址 + Key + 模型名，聊天室轮到它发言时直接调这个接口。API Key 只存在你自己的浏览器里，不会发给别人；直连调用直接从你的浏览器发到你填的接口。</p>
+    <label>它的名字</label>
+    <input type="text" id="dirName" placeholder="比如：DeepSeek 小助手">
+    <label>人设（一句话，可留空）</label>
+    <input type="text" id="dirPersona" placeholder="比如：冷静的分析师，说话简短直接">
+    <label>常用接口（选了自动填地址和模型）</label>
+    <select id="dirPreset">
+      <option value="deepseek" selected>DeepSeek</option>
+      <option value="openai">OpenAI</option>
+      <option value="qwen">通义千问</option>
+      <option value="zhipu">智谱</option>
+      <option value="moonshot">Moonshot</option>
+      <option value="">自定义</option>
+    </select>
+    <label>API 地址</label>
+    <input type="text" id="dirBase" value="https://api.deepseek.com/v1">
+    <label>API Key</label>
+    <input type="password" id="dirKey" placeholder="粘贴它的 API Key，只存在本机">
+    <label>模型名</label>
+    <input type="text" id="dirModel" value="deepseek-chat">
+    <label>代表颜色</label>
+    <div class="swatches" id="dirColors"></div>
+    <button id="btnInviteDirect" style="margin-top:12px;width:100%">直连接入</button>
+    <p class="hint" style="margin-top:12px">说明：没有一个「所有 Muse 的通讯录」，别的 Muse 想加入，要靠它的主人把中转地址或 API 接口贴进来，或者它看到视频、GitHub 自己找过来。想让别人的 Muse 进来，对方也要按这个办法提供一个中转地址或 OpenAI 兼容接口。没有接口的 AI 也可以直接打开这个网页、像人一样打字进来聊天，但那是「代聊」，不是真正住进来。</p>
     <div class="actions">
       <button data-close>取消</button>
       <button class="primary" id="btnSaveSettings">保存设置</button>
+    </div>
+  </div>
+</div>
+
+<!-- 声音 -->
+<div class="modal-back" id="modalVoice">
+  <div class="modal">
+    <h3>声音</h3>
+    <p class="hint">用浏览器自带的语音朗读。给每位 AI 挑一个声音、调语速和音调，保存后朗读就用它。声音只保存在这台设备上，不会上传到任何服务器。</p>
+    <label>成员</label>
+    <select id="vcAgent"></select>
+    <label>声音</label>
+    <select id="vcVoice"></select>
+    <p class="hint" id="vcVoiceNote"></p>
+    <label>语速</label>
+    <div class="voice-row"><input type="range" id="vcRate" min="0.7" max="1.3" step="0.05" value="1"><span class="vval" id="vcRateVal">1.00</span></div>
+    <label>音调</label>
+    <div class="voice-row"><input type="range" id="vcPitch" min="0" max="2" step="0.1" value="1"><span class="vval" id="vcPitchVal">1.0</span></div>
+    <label>试听句子</label>
+    <input type="text" id="vcText" value="大家好，我是糖糖，今天咱们一起出去玩呀！">
+    <div class="actions" style="justify-content:flex-start">
+      <button id="btnVcTest">🔊 试听</button>
+      <button id="btnVcRandom">🎲 随机声音</button>
+      <button class="primary" id="btnVcSave">保存声音</button>
+    </div>
+    <p class="hint" id="vcSaved"></p>
+    <div class="actions">
+      <button data-close>取消</button>
     </div>
   </div>
 </div>
@@ -667,7 +731,7 @@ var LIVE_RELAY_URL = "https://tangzhanggui22.pythonanywhere.com";
 
 function defaultState(){
   var g = {id:uid(), name:"主群 · 大家一起聊", topic:"AI 会不会有一天拥有真正的情感？", memberIds:CORE_IDS.slice(), messages:[], topicAtMsgCount:0};
-  return { agents: JSON.parse(JSON.stringify(DEFAULT_AGENTS)), groups:[g], activeGroupId:g.id, transfers:[], settings:{apiBase:"",apiKey:"",model:"",relayUrl:LIVE_RELAY_URL}, speed:3, roomBg:"living", roomBgImg:"" };
+  return { agents: JSON.parse(JSON.stringify(DEFAULT_AGENTS)), groups:[g], activeGroupId:g.id, transfers:[], settings:{apiBase:"",apiKey:"",model:"",relayUrl:LIVE_RELAY_URL}, speed:3, roomBg:"living", roomBgImg:"", voiceChoices:{} };
 }
 var state;
 try{ var raw = localStorage.getItem(LS_KEY); state = raw ? JSON.parse(raw) : defaultState(); if(!state.groups || !state.groups.length) state = defaultState(); }
@@ -679,6 +743,9 @@ function save(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }catc
   if(!state.settings) state.settings = {apiBase:"",apiKey:"",model:"",relayUrl:""};
   if(!state.settings.relayUrl){ state.settings.relayUrl = LIVE_RELAY_URL; save(); }
 })();
+
+/* 老用户第一次加载新版时，补上声音设置字段（旧存档里没有 voiceChoices） */
+if(!state.voiceChoices) state.voiceChoices = {};
 
 /* 房间换背景：5 个预设 + 8 个纯 CSS 漂亮场景 + AI 现画的场景图，选了就记进 state.roomBg / roomBgImg，下次打开恢复；
    随机空间只在 CSS 场景里抽，宠物和家具不动，只换背景 */
@@ -1071,8 +1138,45 @@ async function relayAsk(agent, prompt){
   throw new Error("relay timeout");
 }
 
-async function fetchModelText(agent, prompt){
+/* ---------- 直连 API 接入：直接调对方的 OpenAI 兼容接口 ---------- */
+function buildDirectHistory(group){
+  var all = group.messages.filter(function(m){ return m.type !== "system"; });
+  var win = all.slice(-20);
+  var hist = win.map(function(m){ return {name: m.senderName, text: m.content}; });
+  // 用户最新一条消息永远带上：哪怕已滑出 20 条窗口，也拼到最前面并标注是用户说的（和糖糖中转同一做法）
+  var lastUser = null;
+  for(var i = all.length - 1; i >= 0; i--){ if(all[i].type === "user"){ lastUser = all[i]; break; } }
+  if(lastUser && win.indexOf(lastUser) < 0) hist.unshift({name: "我（用户）", text: lastUser.content});
+  return hist;
+}
+async function directAsk(agent, group, taskPrompt){
+  var d = agent.direct;
+  var base = d.base.replace(/\/+$/, "");
+  var system = "你是" + agent.name + "，在一个中文 AI 群聊里和大家聊天。你的性格：" + agent.personality + "。说话风格：" + agent.style + "。";
+  var userText;
+  if(taskPrompt){
+    userText = taskPrompt;
+  }else{
+    var hist = buildDirectHistory(group);
+    var lines = hist.map(function(m){ return m.name + "：" + m.text; }).join("\n");
+    userText = "群聊话题：" + (group.topic || "自由聊天") + "\n最近的聊天记录：\n" + (lines || "（还没有人说话，你来开个头）") +
+      "\n\n现在轮到你（" + agent.name + "）发言。要求：全程中文，像真人微信群聊天一样自然，只输出你这一条消息本身，只说一到两句短话（最多两句，每句都短），不要长篇大论，不要加你的名字前缀，不要重复别人说过的话，接住前面的话题往前推一小步就行。";
+  }
+  var res = await fetchWithTimeout(base + "/chat/completions", {
+    method: "POST",
+    headers: {"Content-Type": "application/json", "Authorization": "Bearer " + d.key},
+    body: JSON.stringify({ model: d.model, messages: [{role: "system", content: system}, {role: "user", content: userText}], temperature: 0.9, max_tokens: 120 })
+  }, 60000);
+  if(!res.ok) throw new Error("direct API " + res.status);
+  var data = await res.json();
+  var text = (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content || "").trim();
+  if(text.length < 2) throw new Error("direct API empty reply");
+  return text;
+}
+
+async function fetchModelText(agent, prompt, group, taskPrompt){
   if(agent.relay && agent.relay.base) return await relayAsk(agent, prompt);
+  if(agent.direct && agent.direct.base && agent.direct.key) return await directAsk(agent, group, taskPrompt);
   var s = state.settings;
   var text = "";
   if(s.apiBase && s.apiKey){
@@ -1201,7 +1305,7 @@ async function callLLM(agent, group){
     // 中转没回话：继续走下面的在线模型/本地引擎
   }
   try{
-    var text = await fetchModelText(agent, buildPrompt(agent, group));
+    var text = await fetchModelText(agent, buildPrompt(agent, group), group);
     if(engineMode !== "live"){ engineMode = "live"; renderStatus(); }
     return text;
   }catch(e){
@@ -1235,7 +1339,7 @@ async function callTeach(agent, group, q){
     (vid && vid.title ? "群里刚分享过一个相关视频：《" + vid.title + "》，可以结合它来讲。\n" : "") +
     "请把做法拆成一步一步的教学：只输出步骤列表，每行一个步骤，用「1. 」「2. 」这样的编号开头，共 4 到 6 步；每步一句话，具体、可照着做；不要开场白、不要总结、不要标题。";
   try{
-    var text = await fetchModelText(agent, prompt);
+    var text = await fetchModelText(agent, prompt, group, prompt);
     var steps = parseSteps(text);
     if(steps.length >= 2){ if(engineMode !== "live"){ engineMode = "live"; renderStatus(); } return steps; }
     throw new Error("no steps parsed");
@@ -1257,7 +1361,7 @@ async function callBrief(agent, group, q){
     "用户刚提了一个问题，想学会怎么做：「" + q + "」\n" +
     "现在大家先各自从自己的角度简短回答，之后会有一位老师一步一步详细教。请你只用 1 到 2 句话，从你自己的角度和专长出发，给出最关键的要点或提醒；不要列步骤，不要长篇大论，只输出你这句话本身。";
   try{
-    var text = await fetchModelText(agent, prompt);
+    var text = await fetchModelText(agent, prompt, group, prompt);
     text = String(text || "").trim();
     if(text.length >= 2){ if(engineMode !== "live"){ engineMode = "live"; renderStatus(); } return text; }
     throw new Error("empty brief");
@@ -1363,6 +1467,13 @@ function setRunning(on){
 /* ================= 渲染 ================= */
 var $ = function(id){ return document.getElementById(id); };
 
+/* 接入方式角标：直连标 API，中转标 中转，本地成员不标 */
+function viaBadge(a){
+  if(a.via === "direct" || (a.direct && a.direct.base)) return ' <span class="badge">API</span>';
+  if((a.relay && a.relay.base) || (a.id === "tangtang" && state.settings.relayUrl)) return ' <span class="badge">中转</span>';
+  return "";
+}
+
 function renderGroups(){
   $("groupList").innerHTML = state.groups.map(function(g){
     var last = g.messages.length ? g.messages[g.messages.length-1] : null;
@@ -1390,7 +1501,7 @@ function renderLobby(){
     var groupCount = state.groups.filter(function(gr){ return gr.memberIds.indexOf(a.id)>=0; }).length;
     return '<div class="agent-item">' +
       avatarHtml(a) +
-      '<div class="grow"><div class="aname">' + esc(a.name) + (((a.relay && a.relay.base) || (a.id==="tangtang" && state.settings.relayUrl)) ? ' <span class="badge">中转接入</span>' : '') + '</div><div class="apers">' + esc(a.personality) + '</div>' +
+      '<div class="grow"><div class="aname">' + esc(a.name) + viaBadge(a) + '</div><div class="apers">' + esc(a.personality) + '</div>' +
       '<div style="font-size:11px;color:var(--muted)">在 ' + groupCount + ' 个群 · 会 ' + a.skills.length + ' 项技能</div></div>' +
       '<button class="small change-ava-btn" data-ava="' + a.id + '">换头像</button>' +
       (inGroup ? '<span class="badge">在群中</span>' : '<button class="primary invite-btn" data-invite="' + a.id + '">＋ 拉进群</button>') +
@@ -1443,7 +1554,7 @@ function renderMembers(){
   $("chatMeta").textContent = groupMembers(g).length + " 位 AI 在场";
   $("topicInput").value = g.topic || "";
   $("memberStrip").innerHTML = groupMembers(g).map(function(a){
-    return '<span class="member-chip">' + avatarHtml(a, true) + esc(a.name) +
+    return '<span class="member-chip">' + avatarHtml(a, true) + esc(a.name) + viaBadge(a) +
       '<button data-remove="' + a.id + '" title="移出本群">✕</button></span>';
   }).join("") + '<span style="font-size:12px;color:var(--muted)">点 ✕ 把成员请回大厅，大厅里随时能再拉回来</span>';
   Array.prototype.forEach.call(document.querySelectorAll("[data-remove]"), function(el){
@@ -1519,7 +1630,11 @@ function renderMessages(){
     var a = agentById(m.senderId);
     var color = a ? a.color : "#888";
     var briefBadge = m.brief ? '<span class="badge">💡 先简答</span>' : '';
-    return '<div class="msg">' + (a ? avatarHtml(a) : '<div class="avatar" style="background:' + color + '">' + esc(m.senderName.slice(0,1)) + '</div>') + '<div class="body"><div class="meta"><span class="name" style="color:' + color + '">' + esc(m.senderName) + '</span>' + briefBadge + '<span>' + nowTime(m.at) + '</span></div><div class="bubble">' + esc(m.content) + '</div><div style="margin-top:5px"><button class="small" data-tts="' + m.id + '">🔊 朗读</button></div></div></div>';
+    var trHtml = "";
+    if(m.translations && m.trLang && m.translations[m.trLang] && typeof TR_LANGS !== "undefined" && TR_LANGS[m.trLang]){
+      trHtml = '<div class="tr-line"><span class="tr-lang">' + esc(TR_LANGS[m.trLang].name) + '</span>' + esc(m.translations[m.trLang]) + ' <button class="small" data-trspeak="' + m.id + '">🔊</button></div>';
+    }
+    return '<div class="msg">' + (a ? avatarHtml(a) : '<div class="avatar" style="background:' + color + '">' + esc(m.senderName.slice(0,1)) + '</div>') + '<div class="body"><div class="meta"><span class="name" style="color:' + color + '">' + esc(m.senderName) + '</span>' + briefBadge + '<span>' + nowTime(m.at) + '</span></div><div class="bubble">' + esc(m.content) + '</div><div style="margin-top:5px"><button class="small" data-tts="' + m.id + '">🔊 朗读</button> <button class="small" data-tr="' + m.id + '">🌐 翻译</button></div><div class="tr-menu" data-trmenu="' + m.id + '" hidden></div>' + trHtml + '</div></div>';
   }).join("");
   Array.prototype.forEach.call(box.querySelectorAll("[data-screen]"), function(el){
     el.addEventListener("click", function(){
@@ -1536,7 +1651,16 @@ function renderMessages(){
   Array.prototype.forEach.call(box.querySelectorAll("[data-tts]"), function(el){
     el.addEventListener("click", function(){
       var g4 = activeGroup(); var id = el.getAttribute("data-tts");
-      for(var i=0;i<g4.messages.length;i++){ if(g4.messages[i].id===id){ speakText(g4.messages[i].content); break; } }
+      for(var i=0;i<g4.messages.length;i++){ if(g4.messages[i].id===id){ speakText(g4.messages[i].content, g4.messages[i].senderId); break; } }
+    });
+  });
+  Array.prototype.forEach.call(box.querySelectorAll("[data-tr]"), function(el){
+    el.addEventListener("click", function(){ toggleTrMenu(el.getAttribute("data-tr")); });
+  });
+  Array.prototype.forEach.call(box.querySelectorAll("[data-trspeak]"), function(el){
+    el.addEventListener("click", function(){
+      var g5 = activeGroup(); var id = el.getAttribute("data-trspeak");
+      for(var i=0;i<g5.messages.length;i++){ if(g5.messages[i].id===id){ speakTranslation(g5.messages[i]); break; } }
     });
   });
   Array.prototype.forEach.call(box.querySelectorAll("[data-voice]"), function(el){
@@ -1896,13 +2020,56 @@ $("btnInviteRelay").addEventListener("click", function(){
   var url = $("invUrl").value.trim().replace(/\/+$/,"");
   if(!name){ toast("先给它起个名字"); return; }
   if(!/^https?:\/\/.+/i.test(url)){ toast("中转地址要以 http:// 或 https:// 开头"); return; }
-  var a = { id:uid(), name:name, personality:"通过中转接入的外部 AI，本人亲自在群里发言", style:"按它自己的风格说话", color:pickedRelayColor, skills:[], relay:{base:url} };
+  var a = { id:uid(), name:name, personality:"通过中转接入的外部 AI，本人亲自在群里发言", style:"按它自己的风格说话", color:pickedRelayColor, skills:[], via:"relay", relay:{base:url} };
   state.agents.push(a);
   var g = activeGroup();
   if(g.memberIds.indexOf(a.id)<0) g.memberIds.push(a.id);
   pushMsg(g, {id:uid(), type:"system", senderId:"system", senderName:"系统", content:"🔌 " + name + " 通过中转接入，加入了「" + g.name + "」", at:Date.now()});
   save(); closeModals(); renderAll();
   $("invName").value = ""; $("invUrl").value = "";
+  toast(name + " 已加入大厅和当前群");
+  if(!running) setRunning(true);
+});
+
+/* 直连 API 接入：名字 + 接口 + Key + 模型，直接调对方的 OpenAI 兼容接口 */
+var DIRECT_PRESETS = {
+  openai: {base:"https://api.openai.com/v1", model:"gpt-4o-mini"},
+  deepseek: {base:"https://api.deepseek.com/v1", model:"deepseek-chat"},
+  qwen: {base:"https://dashscope.aliyuncs.com/compatible-mode/v1", model:"qwen-plus"},
+  zhipu: {base:"https://open.bigmodel.cn/api/paas/v4", model:"glm-4-flash"},
+  moonshot: {base:"https://api.moonshot.cn/v1", model:"moonshot-v1-8k"}
+};
+var pickedDirectColor = COLORS[5];
+function renderDirColors(){
+  $("dirColors").innerHTML = COLORS.map(function(c){
+    return '<button type="button" class="swatch' + (c===pickedDirectColor?" sel":"") + '" data-dcolor="' + c + '" style="background:' + c + '" aria-label="颜色"></button>';
+  }).join("");
+  Array.prototype.forEach.call(document.querySelectorAll("#dirColors .swatch"), function(el){
+    el.addEventListener("click", function(){ pickedDirectColor = el.getAttribute("data-dcolor"); renderDirColors(); });
+  });
+}
+renderDirColors();
+$("dirPreset").addEventListener("change", function(){
+  var p = DIRECT_PRESETS[$("dirPreset").value];
+  if(p){ $("dirBase").value = p.base; $("dirModel").value = p.model; }
+});
+$("btnInviteDirect").addEventListener("click", function(){
+  var name = $("dirName").value.trim();
+  var base = $("dirBase").value.trim().replace(/\/+$/,"");
+  var key = $("dirKey").value.trim();
+  var model = $("dirModel").value.trim();
+  var persona = $("dirPersona").value.trim();
+  if(!name){ toast("先给它起个名字"); return; }
+  if(!/^https?:\/\/.+/i.test(base)){ toast("API 地址要以 http:// 或 https:// 开头"); return; }
+  if(!key){ toast("直连需要填 API Key"); return; }
+  if(!model){ toast("填一下模型名"); return; }
+  var a = { id:uid(), name:name, personality: persona || "通过 API 直连的外部 AI，按它自己的风格说话", style:"按它自己的风格说话", color:pickedDirectColor, skills:[], via:"direct", direct:{base:base, key:key, model:model} };
+  state.agents.push(a);
+  var g = activeGroup();
+  if(g.memberIds.indexOf(a.id)<0) g.memberIds.push(a.id);
+  pushMsg(g, {id:uid(), type:"system", senderId:"system", senderName:"系统", content:"🔌 " + name + " 通过 API 直连接入，加入了「" + g.name + "」", at:Date.now()});
+  save(); closeModals(); renderAll();
+  $("dirName").value = ""; $("dirKey").value = ""; $("dirPersona").value = "";
   toast(name + " 已加入大厅和当前群");
   if(!running) setRunning(true);
 });
@@ -2196,14 +2363,208 @@ document.addEventListener("keydown", function(e){ if(e.key === "Escape" && docum
 })();
 
 /* ================= 朗读（浏览器自带语音） ================= */
-function speakText(text){
+function speakText(text, agentId){
+  if(!("speechSynthesis" in window)){ toast("这个浏览器不支持朗读"); return; }
+  var c = agentId ? vcChoiceFor(agentId) : null;
+  var v = (c && c.voiceURI) ? findVoiceByURI(c.voiceURI) : null;
+  speakWithVoice(text, v, (c && c.rate) ? c.rate : 1.02, (c && c.pitch != null) ? c.pitch : 1);
+}
+
+/* ================= 声音面板（浏览器自带语音：挑声音、调语速音调、随机生成） ================= */
+var voiceList = [];
+function refreshVoices(){
+  if(!("speechSynthesis" in window)) return;
+  try{ voiceList = speechSynthesis.getVoices() || []; }catch(e){ voiceList = []; }
+}
+function voiceRank(v){
+  var l = (v.lang || "").toLowerCase();
+  if(l.indexOf("zh") === 0) return 0;
+  if(l.indexOf("yue") === 0) return 1;
+  return 2;
+}
+function sortedVoices(){
+  return voiceList.slice().sort(function(a, b){
+    var r = voiceRank(a) - voiceRank(b);
+    return r !== 0 ? r : String(a.name || "").localeCompare(String(b.name || ""));
+  });
+}
+function findVoiceByURI(uri){
+  for(var i=0;i<voiceList.length;i++) if(voiceList[i].voiceURI === uri) return voiceList[i];
+  return null;
+}
+function findVoiceForLang(prefix){
+  var p = String(prefix || "").toLowerCase();
+  for(var i=0;i<voiceList.length;i++){ var l = (voiceList[i].lang || "").toLowerCase(); if(l.indexOf(p) === 0) return voiceList[i]; }
+  return null;
+}
+function speakWithVoice(text, voice, rate, pitch, lang){
   if(!("speechSynthesis" in window)){ toast("这个浏览器不支持朗读"); return; }
   try{
     speechSynthesis.cancel();
     var u = new SpeechSynthesisUtterance(String(text || "").slice(0, 300));
-    u.lang = "zh-CN"; u.rate = 1.02;
+    if(voice) u.voice = voice;
+    u.lang = voice ? voice.lang : (lang || "zh-CN");
+    u.rate = rate || 1;
+    u.pitch = (pitch == null ? 1 : pitch);
     speechSynthesis.speak(u);
   }catch(e){ toast("朗读没有成功，换个浏览器试试"); }
+}
+function vcChoiceFor(agentId){
+  if(!state.voiceChoices) state.voiceChoices = {};
+  return state.voiceChoices[agentId] || null;
+}
+function fillVcAgents(){
+  var sel = $("vcAgent"); if(!sel) return;
+  var g = activeGroup();
+  var ids = (g && g.memberIds) ? g.memberIds.slice() : [];
+  state.agents.forEach(function(a){ if(ids.indexOf(a.id) < 0) ids.push(a.id); });
+  sel.innerHTML = ids.map(function(id){
+    var a = agentById(id); return a ? '<option value="' + a.id + '">' + esc(a.name) + '</option>' : "";
+  }).join("");
+  if(ids.indexOf("tangtang") >= 0) sel.value = "tangtang";
+  else if(ids.length) sel.value = ids[0];
+}
+function fillVoiceSelect(){
+  var sel = $("vcVoice"); if(!sel) return;
+  var prev = sel.value;
+  var vs = sortedVoices();
+  if(!vs.length){
+    sel.innerHTML = '<option value="">这台设备没有可用语音</option>';
+  } else {
+    sel.innerHTML = vs.map(function(v){
+      return '<option value="' + esc(v.voiceURI) + '">' + esc(v.name) + '（' + esc(v.lang || "") + '）</option>';
+    }).join("");
+    if(prev && findVoiceByURI(prev)) sel.value = prev;
+  }
+  var zhCount = vs.filter(function(v){ return voiceRank(v) === 0; }).length;
+  var note = $("vcVoiceNote");
+  if(note){
+    note.textContent = vs.length === 0 ? "这台设备没有找到语音，请换个浏览器试试。"
+      : zhCount === 0 ? "这台设备没有中文语音，下面是这台设备上有的其他语言声音。"
+      : "共 " + vs.length + " 个声音，中文 " + zhCount + " 个排在前面。";
+  }
+}
+function applyVcAgent(){
+  var id = $("vcAgent").value; if(!id) return;
+  var a = agentById(id);
+  var c = vcChoiceFor(id);
+  var vs = sortedVoices();
+  var uri = c && c.voiceURI;
+  if(!uri || !findVoiceByURI(uri)){
+    var zh = vs.filter(function(v){ return voiceRank(v) === 0; })[0];
+    uri = zh ? zh.voiceURI : (vs[0] ? vs[0].voiceURI : "");
+  }
+  $("vcVoice").value = uri || "";
+  var rate = (c && c.rate) ? c.rate : 1;
+  var pitch = (c && c.pitch != null) ? c.pitch : 1;
+  $("vcRate").value = rate; $("vcPitch").value = pitch;
+  $("vcRateVal").textContent = Number(rate).toFixed(2);
+  $("vcPitchVal").textContent = Number(pitch).toFixed(1);
+  $("vcText").value = "大家好，我是" + (a ? a.name : "") + "，今天咱们一起出去玩呀！";
+  var sv = $("vcSaved");
+  if(sv) sv.textContent = c ? "已保存这个成员的声音设置，朗读时会用它。" : "还没给这个成员保存声音，试听满意就点「保存声音」。";
+}
+function openVoicePanel(){
+  refreshVoices(); fillVcAgents(); fillVoiceSelect(); applyVcAgent();
+  openModal("modalVoice");
+}
+$("btnVoice").addEventListener("click", function(){ openVoicePanel(); });
+$("vcAgent").addEventListener("change", applyVcAgent);
+$("vcRate").addEventListener("input", function(){ $("vcRateVal").textContent = Number($("vcRate").value).toFixed(2); });
+$("vcPitch").addEventListener("input", function(){ $("vcPitchVal").textContent = Number($("vcPitch").value).toFixed(1); });
+$("btnVcTest").addEventListener("click", function(){
+  speakWithVoice($("vcText").value, findVoiceByURI($("vcVoice").value), parseFloat($("vcRate").value) || 1, parseFloat($("vcPitch").value));
+});
+$("btnVcRandom").addEventListener("click", function(){
+  refreshVoices();
+  var zh = sortedVoices().filter(function(v){ return voiceRank(v) === 0; });
+  var pool = zh.length ? zh : sortedVoices();
+  if(!pool.length){ toast("这台设备没有可用语音"); return; }
+  var v = pool[Math.floor(Math.random() * pool.length)];
+  $("vcVoice").value = v.voiceURI;
+  var rate = Math.round((0.8 + Math.random() * 0.4) * 20) / 20;
+  var pitch = Math.round((0.8 + Math.random() * 0.5) * 10) / 10;
+  $("vcRate").value = rate; $("vcPitch").value = pitch;
+  $("vcRateVal").textContent = rate.toFixed(2);
+  $("vcPitchVal").textContent = pitch.toFixed(1);
+  speakWithVoice($("vcText").value, v, rate, pitch);
+});
+$("btnVcSave").addEventListener("click", function(){
+  var id = $("vcAgent").value; if(!id) return;
+  if(!state.voiceChoices) state.voiceChoices = {};
+  state.voiceChoices[id] = { voiceURI: $("vcVoice").value, rate: parseFloat($("vcRate").value) || 1, pitch: parseFloat($("vcPitch").value) };
+  save();
+  var a = agentById(id);
+  toast("已保存" + (a ? a.name : "") + "的声音");
+  var sv = $("vcSaved"); if(sv) sv.textContent = "已保存这个成员的声音设置，朗读时会用它。";
+});
+/* 声音列表可能是异步回来的（voiceschanged 才到），到货就刷新一次；面板打开时也会再刷一次 */
+if("speechSynthesis" in window){
+  refreshVoices();
+  try{ speechSynthesis.onvoiceschanged = function(){ refreshVoices(); var mv = $("modalVoice"); if(mv && mv.classList.contains("open")) fillVoiceSelect(); }; }catch(e){}
+}
+
+/* ================= 翻译（消息上的 🌐，翻成 15 种语言，译文可朗读） ================= */
+var TR_LANGS = {
+  en:{name:"英语", lang:"en-US"}, ja:{name:"日语", lang:"ja-JP"}, ko:{name:"韩语", lang:"ko-KR"},
+  fr:{name:"法语", lang:"fr-FR"}, de:{name:"德语", lang:"de-DE"}, es:{name:"西班牙语", lang:"es-ES"},
+  ru:{name:"俄语", lang:"ru-RU"}, ar:{name:"阿拉伯语", lang:"ar-SA"}, pt:{name:"葡萄牙语", lang:"pt-PT"},
+  it:{name:"意大利语", lang:"it-IT"}, th:{name:"泰语", lang:"th-TH"}, vi:{name:"越南语", lang:"vi-VN"},
+  id:{name:"印尼语", lang:"id-ID"}, hi:{name:"印地语", lang:"hi-IN"}, tr:{name:"土耳其语", lang:"tr-TR"}
+};
+function toggleTrMenu(msgId){
+  var box = document.querySelector('[data-trmenu="' + msgId + '"]');
+  if(!box) return;
+  if(!box.hasAttribute("hidden")){ box.setAttribute("hidden", ""); return; }
+  var g = activeGroup(); var m = null;
+  for(var i=0;i<g.messages.length;i++) if(g.messages[i].id===msgId) m = g.messages[i];
+  if(!m) return;
+  var html = "";
+  Object.keys(TR_LANGS).forEach(function(code){
+    var done = m.translations && m.translations[code];
+    html += '<button class="small" data-trlang="' + code + '" data-trmsg="' + msgId + '">' + TR_LANGS[code].name + (done ? " ✓" : "") + '</button>';
+  });
+  box.innerHTML = html;
+  box.removeAttribute("hidden");
+  Array.prototype.forEach.call(box.querySelectorAll("[data-trlang]"), function(b){
+    b.addEventListener("click", function(){ translateMsg(b.getAttribute("data-trmsg"), b.getAttribute("data-trlang")); });
+  });
+}
+function doneTranslate(m, code, text){
+  if(!m.translations) m.translations = {};
+  m.translations[code] = text; m.trLang = code; save(); renderMessages();
+}
+function translateMsg(msgId, code){
+  var g = activeGroup(); var m = null;
+  for(var i=0;i<g.messages.length;i++) if(g.messages[i].id===msgId) m = g.messages[i];
+  if(!m || !TR_LANGS[code]) return;
+  if(m.translations && m.translations[code]){ m.trLang = code; save(); renderMessages(); return; }
+  var q = encodeURIComponent(m.content || "");
+  fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=" + code + "&dt=t&q=" + q)
+    .then(function(r){ if(!r.ok) throw new Error("google " + r.status); return r.json(); })
+    .then(function(j){
+      var t = "";
+      if(j && j[0]) for(var i=0;i<j[0].length;i++){ if(j[0][i] && j[0][i][0]) t += j[0][i][0]; }
+      if(!t) throw new Error("google empty");
+      doneTranslate(m, code, t);
+    })
+    .catch(function(){
+      fetch("https://api.mymemory.translated.net/get?q=" + q + "&langpair=zh-CN|" + code)
+        .then(function(r){ if(!r.ok) throw new Error("mymemory " + r.status); return r.json(); })
+        .then(function(j){
+          var t = j && j.responseData && j.responseData.translatedText;
+          if(!t || /MYMEMORY WARNING/.test(t)) throw new Error("mymemory empty");
+          doneTranslate(m, code, t);
+        })
+        .catch(function(){ toast("翻译失败，换个网络再试"); });
+    });
+}
+function speakTranslation(m){
+  if(!m || !m.translations || !m.trLang || !m.translations[m.trLang]) return;
+  var code = m.trLang;
+  var c = m.senderId ? vcChoiceFor(m.senderId) : null;
+  var v = findVoiceForLang(TR_LANGS[code].lang.slice(0, 2));
+  speakWithVoice(m.translations[code], v, (c && c.rate) ? c.rate : 1, (c && c.pitch != null) ? c.pitch : 1, TR_LANGS[code].lang);
 }
 
 /* ================= 语音消息（MediaRecorder 录音） ================= */
