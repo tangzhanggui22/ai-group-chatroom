@@ -245,7 +245,8 @@
   #room[data-bg="ai"] .room-floor,#room[data-bg="ai"] .room-rug{display:none}
   /* 视频模式：房间占满全屏，宠物放大，气泡挪到头顶上方不遮脸，给录视频用；Esc 或再点按钮退出 */
   body.video-mode{overflow:hidden}
-  body.video-mode #app>*:not(#roomBar){display:none !important}
+  body.video-mode #app>*:not(main){display:none !important}
+  body.video-mode main>*:not(#roomBar){display:none !important}
   body.video-mode #roomBar{position:fixed;inset:0;z-index:1000;background:var(--bg);padding:0;border:none}
   body.video-mode #room{position:absolute;inset:0;height:auto;border-radius:0;border:none}
   body.video-mode .room-head{position:fixed;top:12px;right:12px;z-index:1001;margin:0}
