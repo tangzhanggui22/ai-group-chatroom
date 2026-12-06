@@ -281,6 +281,31 @@
   .pet:nth-child(3n) .pava{animation-delay:2.4s}
   .pet .pava img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
   .pet .pname{font-size:10px;background:rgba(30,22,12,.55);color:#fff;border-radius:8px;padding:0 5px;display:inline-block;margin-top:1px;line-height:1.5}
+  /* 👗 换装：叠在萌宠头像上的纸娃娃层，帽子在上沿、上衣在下半身、下装在底沿、鞋子在两侧、配饰在右上角；都不盖脸 */
+  .pet-inner{position:relative}
+  .poutfit{position:absolute;z-index:2;pointer-events:none;line-height:1;text-shadow:0 1px 2px rgba(0,0,0,.3)}
+  .poutfit-hat{left:50%;top:-9px;transform:translateX(-50%);font-size:20px}
+  .poutfit-top{left:50%;top:28px;transform:translateX(-50%);font-size:19px}
+  .poutfit-bottom{left:50%;top:38px;transform:translateX(-50%);font-size:13px}
+  .poutfit-shoe-l{left:0;top:41px;font-size:10px}
+  .poutfit-shoe-r{right:0;top:41px;font-size:10px}
+  .poutfit-acc{right:-3px;top:-4px;font-size:16px}
+  body.video-mode .poutfit-hat{top:-12px;font-size:28px}
+  body.video-mode .poutfit-top{top:44px;font-size:27px}
+  body.video-mode .poutfit-bottom{top:60px;font-size:18px}
+  body.video-mode .poutfit-shoe-l,body.video-mode .poutfit-shoe-r{top:64px;font-size:14px}
+  body.video-mode .poutfit-acc{right:-4px;top:-6px;font-size:22px}
+  @media (max-width:760px){.poutfit-hat{top:-7px;font-size:16px}.poutfit-top{top:24px;font-size:15px}.poutfit-bottom{top:32px;font-size:11px}.poutfit-shoe-l,.poutfit-shoe-r{top:34px;font-size:9px}.poutfit-acc{font-size:13px}}
+  .wd-grid{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+  .wd-opt{border:1px solid var(--line);background:var(--surface2);border-radius:10px;padding:5px 8px;font-size:13px;cursor:pointer}
+  .wd-opt.sel{border-color:var(--accent);background:var(--accent);color:#fff}
+  .wd-cat-head{display:flex;align-items:center;gap:8px;margin-top:10px}
+  .wd-cat-head b{font-size:14px}
+  .wd-cat-head button{font-size:12px;padding:2px 8px}
+  .wd-preset{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px}
+  .wd-preview{font-size:12.5px;color:var(--muted);margin-top:2px;min-height:16px}
+  .wd-ai-preview{text-align:center}
+  .wd-ai-preview img{width:140px;height:140px;border-radius:50%;object-fit:cover;border:2px solid var(--accent);display:block;margin:8px auto}
   .pet.walking .pet-inner{animation:petWalk .3s ease-in-out infinite}
   .pet.hop .pet-inner{animation:petJump .42s ease-in-out 2}
   .pet.speaking{--ps:1.45;--tz:calc(var(--depth,.5)*46px + 60px);z-index:6}
@@ -406,6 +431,7 @@
           <button type="button" id="btnBgRandom" title="随机换一个漂亮空间">🎲 换个空间</button>
           <button type="button" id="btnBgAI" title="AI 现画一张场景图当背景">✨ AI 生成空间</button>
         </span>
+        <button class="small" id="btnWardrobe" title="给房间里的萌宠换衣服，帽子/上衣/下装/鞋子/配饰自由搭配">👗 换装</button>
         <button class="small" id="btnVideoMode" title="房间占满全屏，宠物放大，录视频用；Esc 退出">🎬 视频模式</button>
         <button class="small" id="btnRoomToggle">展开房间</button>
       </div>
@@ -592,6 +618,34 @@
   </div>
 </div>
 
+<!-- 换装 -->
+<div class="modal-back" id="modalWardrobe">
+  <div class="modal">
+    <h3>👗 换装</h3>
+    <p class="hint">给房间里的萌宠换衣服：帽子、上衣、下装、鞋子、配饰自由搭配，点一下就穿上，房间里马上能看到。也可以一键随机整套，或让 AI 按这身搭配重新画一只。</p>
+    <label>成员</label>
+    <select id="wdAgent"></select>
+    <label>一键成套</label>
+    <div class="wd-preset" id="wdPresets"></div>
+    <div id="wdCats"></div>
+    <p class="wd-preview" id="wdPreview"></p>
+    <div class="wd-ai-preview" id="wdAiBox" hidden>
+      <img id="wdAiImg" alt="AI 生成的换装萌宠">
+      <p class="pet-design-status" id="wdAiStatus"></p>
+    </div>
+    <div class="actions" style="justify-content:flex-start">
+      <button id="btnWdRandomAll">🎲 随机整套</button>
+      <button id="btnWdShow">👗 换装秀</button>
+      <button id="btnWdAI">✨ AI 生成这身</button>
+      <button id="btnWdUse" hidden>就用这只</button>
+    </div>
+    <div class="actions">
+      <button id="btnWdReset">恢复默认</button>
+      <button data-close>取消</button>
+    </div>
+  </div>
+</div>
+
 <!-- 发视频 -->
 <div class="modal-back" id="modalVideo">
   <div class="modal">
@@ -731,7 +785,7 @@ var LIVE_RELAY_URL = "https://tangzhanggui22.pythonanywhere.com";
 
 function defaultState(){
   var g = {id:uid(), name:"主群 · 大家一起聊", topic:"AI 会不会有一天拥有真正的情感？", memberIds:CORE_IDS.slice(), messages:[], topicAtMsgCount:0};
-  return { agents: JSON.parse(JSON.stringify(DEFAULT_AGENTS)), groups:[g], activeGroupId:g.id, transfers:[], settings:{apiBase:"",apiKey:"",model:"",relayUrl:LIVE_RELAY_URL}, speed:3, roomBg:"living", roomBgImg:"", voiceChoices:{} };
+  return { agents: JSON.parse(JSON.stringify(DEFAULT_AGENTS)), groups:[g], activeGroupId:g.id, transfers:[], settings:{apiBase:"",apiKey:"",model:"",relayUrl:LIVE_RELAY_URL}, speed:3, roomBg:"living", roomBgImg:"", voiceChoices:{}, outfitChoices:{} };
 }
 var state;
 try{ var raw = localStorage.getItem(LS_KEY); state = raw ? JSON.parse(raw) : defaultState(); if(!state.groups || !state.groups.length) state = defaultState(); }
@@ -746,6 +800,8 @@ function save(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }catc
 
 /* 老用户第一次加载新版时，补上声音设置字段（旧存档里没有 voiceChoices） */
 if(!state.voiceChoices) state.voiceChoices = {};
+/* 老用户第一次加载新版时，补上换装字段（旧存档里没有 outfitChoices） */
+if(!state.outfitChoices) state.outfitChoices = {};
 
 /* 房间换背景：5 个预设 + 8 个纯 CSS 漂亮场景 + AI 现画的场景图，选了就记进 state.roomBg / roomBgImg，下次打开恢复；
    随机空间只在 CSS 场景里抽，宠物和家具不动，只换背景 */
@@ -2195,6 +2251,304 @@ $("btnPetUse").addEventListener("click", function(){
   }).catch(function(){ done(pdUrl); });
 });
 
+/* 👗 换装：帽子/上衣/下装/鞋子/配饰五类自由搭配，点一件就穿上一件；每类可单独随机，也可随机整套；
+   一键成套是快捷方式；AI 生成按当前整套搭配写提示词画一只，点了“就用这只”就换头像并清掉搭配（衣服已画进图里）。 */
+var OUTFIT_CATS = [
+  {key:"hat", label:"帽子", options:[
+    {id:"none", label:"不戴", emoji:"", en:""},
+    {id:"cap", label:"棒球帽", emoji:"🧢", en:"a baseball cap"},
+    {id:"straw", label:"草帽", emoji:"👒", en:"a straw sun hat"},
+    {id:"crown", label:"皇冠", emoji:"👑", en:"a golden crown"},
+    {id:"tophat", label:"礼帽", emoji:"🎩", en:"a black top hat"},
+    {id:"grad", label:"学士帽", emoji:"🎓", en:"a graduation cap"},
+    {id:"helmet", label:"头盔", emoji:"🪖", en:"a helmet"},
+    {id:"hardhat", label:"安全帽", emoji:"⛑️", en:"a safety helmet"},
+    {id:"flower", label:"花环", emoji:"🌸", en:"a flower crown"},
+    {id:"bow", label:"蝴蝶结发卡", emoji:"🎀", en:"a pink bow hairpin"}
+  ]},
+  {key:"top", label:"上衣", options:[
+    {id:"none", label:"不穿", emoji:"", en:""},
+    {id:"tee", label:"T恤", emoji:"👕", en:"a t-shirt"},
+    {id:"shirt", label:"衬衫", emoji:"👔", en:"a shirt with a tie"},
+    {id:"dress", label:"连衣裙", emoji:"👗", en:"a dress"},
+    {id:"coat", label:"大衣", emoji:"🧥", en:"a warm coat"},
+    {id:"vest", label:"运动背心", emoji:"🎽", en:"a sports vest"},
+    {id:"labcoat", label:"白大褂", emoji:"🥼", en:"a white lab coat"},
+    {id:"kimono", label:"和服", emoji:"👘", en:"a kimono"},
+    {id:"gilet", label:"马甲", emoji:"🦺", en:"a safety vest"},
+    {id:"sweater", label:"毛衣", emoji:"🧶", en:"a knitted sweater"}
+  ]},
+  {key:"bottom", label:"下装", options:[
+    {id:"none", label:"不穿", emoji:"", en:""},
+    {id:"jeans", label:"牛仔裤", emoji:"👖", en:"jeans"},
+    {id:"shorts", label:"短裤", emoji:"🩳", en:"shorts"},
+    {id:"skirt", label:"小裙子", emoji:"👗", en:"a skirt"},
+    {id:"swim", label:"泳衣", emoji:"🩱", en:"a swimsuit"},
+    {id:"socks", label:"长筒袜", emoji:"🧦", en:"knee-high socks"},
+    {id:"sportshorts", label:"运动短裤", emoji:"🎽", en:"sports shorts"}
+  ]},
+  {key:"shoes", label:"鞋子", options:[
+    {id:"none", label:"不穿", emoji:"", en:""},
+    {id:"sneakers", label:"运动鞋", emoji:"👟", en:"sneakers"},
+    {id:"leather", label:"皮鞋", emoji:"👞", en:"leather shoes"},
+    {id:"heels", label:"高跟鞋", emoji:"👠", en:"high heels"},
+    {id:"boots", label:"靴子", emoji:"👢", en:"boots"},
+    {id:"sandals", label:"拖鞋", emoji:"🩴", en:"sandals"},
+    {id:"hiking", label:"登山靴", emoji:"🥾", en:"hiking boots"},
+    {id:"dance", label:"舞鞋", emoji:"👡", en:"dance shoes"},
+    {id:"flat", label:"平底鞋", emoji:"🥿", en:"flat shoes"}
+  ]},
+  {key:"accessory", label:"配饰", options:[
+    {id:"none", label:"不戴", emoji:"", en:""},
+    {id:"bow", label:"蝴蝶结", emoji:"🎀", en:"a pink bow"},
+    {id:"flower", label:"花朵", emoji:"🌸", en:"a flower"},
+    {id:"gem", label:"宝石", emoji:"💎", en:"a gem"},
+    {id:"candy", label:"糖果", emoji:"🍭", en:"a candy"},
+    {id:"balloon", label:"气球", emoji:"🎈", en:"a balloon"},
+    {id:"camera", label:"相机", emoji:"📷", en:"a camera"},
+    {id:"guitar", label:"吉他", emoji:"🎸", en:"a guitar"},
+    {id:"teddy", label:"玩具熊", emoji:"🧸", en:"a teddy bear"},
+    {id:"star", label:"星星", emoji:"⭐", en:"a star"},
+    {id:"steth", label:"听诊器", emoji:"🩺", en:"a stethoscope"},
+    {id:"pan", label:"平底锅", emoji:"🍳", en:"a frying pan"},
+    {id:"headphones", label:"耳机", emoji:"🎧", en:"headphones"},
+    {id:"glasses", label:"墨镜", emoji:"🕶️", en:"sunglasses"}
+  ]}
+];
+var OUTFIT_PRESETS = [
+  {id:"vacation", label:"🏖️ 度假风", pieces:{hat:"straw", top:"tee", bottom:"shorts", shoes:"sandals", accessory:"flower"}},
+  {id:"grad", label:"🎓 毕业典礼", pieces:{hat:"grad", top:"shirt", bottom:"jeans", shoes:"leather", accessory:"gem"}},
+  {id:"royal", label:"👑 王子公主", pieces:{hat:"crown", top:"dress", bottom:"socks", shoes:"heels", accessory:"gem"}},
+  {id:"sport", label:"🏃 运动风", pieces:{hat:"cap", top:"vest", bottom:"sportshorts", shoes:"sneakers", accessory:"headphones"}},
+  {id:"doctor", label:"🥼 小医生", pieces:{hat:"none", top:"labcoat", bottom:"jeans", shoes:"leather", accessory:"steth"}},
+  {id:"astro", label:"🚀 宇航员", pieces:{hat:"helmet", top:"tee", bottom:"jeans", shoes:"hiking", accessory:"star"}}
+];
+function outfitChoices(){ if(!state.outfitChoices) state.outfitChoices = {}; return state.outfitChoices; }
+function outfitFor(id){
+  var c = outfitChoices()[id] || {};
+  return {hat:c.hat || "none", top:c.top || "none", bottom:c.bottom || "none", shoes:c.shoes || "none", accessory:c.accessory || "none"};
+}
+function outfitSig(id){ if(typeof OUTFIT_CATS === "undefined") return ""; var o = outfitFor(id); return [o.hat, o.top, o.bottom, o.shoes, o.accessory].join("|"); }
+function outfitOpt(catKey, optId){
+  var cat = null;
+  OUTFIT_CATS.forEach(function(c){ if(c.key === catKey) cat = c; });
+  if(!cat) return null;
+  var found = null;
+  cat.options.forEach(function(o){ if(o.id === optId) found = o; });
+  return found;
+}
+function outfitHtml(id){
+  if(typeof OUTFIT_CATS === "undefined") return "";
+  var o = outfitFor(id);
+  var hat = outfitOpt("hat", o.hat), top = outfitOpt("top", o.top), bottom = outfitOpt("bottom", o.bottom),
+      shoes = outfitOpt("shoes", o.shoes), acc = outfitOpt("accessory", o.accessory);
+  var h = "";
+  if(hat && hat.emoji) h += '<span class="poutfit poutfit-hat">' + hat.emoji + '</span>';
+  if(top && top.emoji) h += '<span class="poutfit poutfit-top">' + top.emoji + '</span>';
+  if(bottom && bottom.emoji) h += '<span class="poutfit poutfit-bottom">' + bottom.emoji + '</span>';
+  if(shoes && shoes.emoji) h += '<span class="poutfit poutfit-shoe-l">' + shoes.emoji + '</span><span class="poutfit poutfit-shoe-r">' + shoes.emoji + '</span>';
+  if(acc && acc.emoji) h += '<span class="poutfit poutfit-acc">' + acc.emoji + '</span>';
+  return h;
+}
+var wdAgent = "tangtang";
+function fillWdAgents(){
+  var sel = $("wdAgent"); if(!sel) return;
+  var prev = wdAgent;
+  var g = activeGroup();
+  var ids = (g && g.memberIds) ? g.memberIds.slice() : [];
+  state.agents.forEach(function(a){ if(ids.indexOf(a.id) < 0) ids.push(a.id); });
+  sel.innerHTML = ids.map(function(id){
+    var a = agentById(id); return a ? '<option value="' + a.id + '">' + esc(a.name) + '</option>' : "";
+  }).join("");
+  if(prev && ids.indexOf(prev) >= 0) sel.value = prev;
+  else if(ids.indexOf("tangtang") >= 0) sel.value = "tangtang";
+  else if(ids.length) sel.value = ids[0];
+  wdAgent = sel.value || "tangtang";
+}
+function wdSetPiece(catKey, optId){
+  var o = outfitFor(wdAgent);
+  o[catKey] = optId;
+  outfitChoices()[wdAgent] = o;
+  save(); renderWardrobe(); renderAll();
+}
+function wdRandomPiece(catKey){
+  var cat = null;
+  OUTFIT_CATS.forEach(function(c){ if(c.key === catKey) cat = c; });
+  if(!cat) return;
+  var pool = cat.options.filter(function(o){ return o.id !== "none"; });
+  var pick = pool[Math.floor(Math.random() * pool.length)];
+  wdSetPiece(catKey, pick.id);
+  toast(cat.label + "随机换成" + pick.label + "啦");
+}
+function wdRandomAll(){
+  OUTFIT_CATS.forEach(function(cat){
+    var pool = cat.options.filter(function(o){ return o.id !== "none"; });
+    var pick = pool[Math.floor(Math.random() * pool.length)];
+    var o = outfitFor(wdAgent); o[cat.key] = pick.id; outfitChoices()[wdAgent] = o;
+  });
+  save(); renderWardrobe(); renderAll();
+  toast("整套都随机换好啦");
+}
+function wdApplyPreset(preset){
+  var o = {};
+  OUTFIT_CATS.forEach(function(cat){ o[cat.key] = (preset.pieces && preset.pieces[cat.key]) || "none"; });
+  outfitChoices()[wdAgent] = o;
+  save(); renderWardrobe(); renderAll();
+  toast(preset.label + "换好啦");
+}
+function wdPreviewText(){
+  var o = outfitFor(wdAgent);
+  var a = agentById(wdAgent);
+  var parts = OUTFIT_CATS.map(function(cat){
+    var opt = outfitOpt(cat.key, o[cat.key]);
+    return cat.label + "：" + (opt && opt.id !== "none" ? opt.label : "无");
+  });
+  return (a ? a.name : "") + "现在穿着 — " + parts.join(" · ");
+}
+function renderWardrobe(){
+  fillWdAgents();
+  var box = $("wdPresets"); if(!box) return;
+  box.innerHTML = OUTFIT_PRESETS.map(function(p){
+    return '<button type="button" class="wd-opt" data-preset="' + p.id + '">' + esc(p.label) + '</button>';
+  }).join("");
+  Array.prototype.forEach.call(box.querySelectorAll("[data-preset]"), function(el){
+    el.addEventListener("click", function(){
+      var p = null;
+      OUTFIT_PRESETS.forEach(function(x){ if(x.id === el.getAttribute("data-preset")) p = x; });
+      if(p) wdApplyPreset(p);
+    });
+  });
+  var cats = $("wdCats");
+  var o = outfitFor(wdAgent);
+  cats.innerHTML = OUTFIT_CATS.map(function(cat){
+    var opts = cat.options.map(function(opt){
+      return '<button type="button" class="wd-opt' + (o[cat.key] === opt.id ? " sel" : "") + '" data-cat="' + cat.key + '" data-opt="' + opt.id + '">' +
+        (opt.emoji ? opt.emoji + " " : "") + esc(opt.label) + '</button>';
+    }).join("");
+    return '<div class="wd-cat-head"><b>' + esc(cat.label) + '</b><button type="button" data-rand="' + cat.key + '">🎲 随机</button></div>' +
+      '<div class="wd-grid">' + opts + '</div>';
+  }).join("");
+  Array.prototype.forEach.call(cats.querySelectorAll("[data-opt]"), function(el){
+    el.addEventListener("click", function(){ wdSetPiece(el.getAttribute("data-cat"), el.getAttribute("data-opt")); });
+  });
+  Array.prototype.forEach.call(cats.querySelectorAll("[data-rand]"), function(el){
+    el.addEventListener("click", function(){ wdRandomPiece(el.getAttribute("data-rand")); });
+  });
+  var pv = $("wdPreview"); if(pv) pv.textContent = wdPreviewText();
+}
+function openWardrobe(){
+  fillWdAgents(); renderWardrobe();
+  var box = $("wdAiBox"); if(box) box.hidden = true;
+  var ub = $("btnWdUse"); if(ub) ub.hidden = true;
+  openModal("modalWardrobe");
+}
+$("btnWardrobe").addEventListener("click", openWardrobe);
+$("wdAgent").addEventListener("change", function(){ wdAgent = $("wdAgent").value; renderWardrobe(); });
+$("btnWdRandomAll").addEventListener("click", wdRandomAll);
+$("btnWdReset").addEventListener("click", function(){
+  delete outfitChoices()[wdAgent];
+  save(); renderWardrobe(); renderAll();
+  toast("已恢复默认（没穿搭配的衣服）");
+});
+/* ✨ AI 生成这身：按当前整套搭配写提示词，用 Pollinations 现画一只穿着这身的萌宠；
+   点“就用这只”后换成这只当头像，并清掉搭配（衣服已画进图里）。 */
+var PET_ANIMAL = {tangtang:"cat", shenjing:"cat", ganggang:"fox", xiaoxiao:"dog", mengmeng:"rabbit", xiaomo:"panda", ama:"cat", laochen:"bear", xiaoli:"owl", laozhou:"dog", axu:"red panda"};
+function wdPetAnimal(){
+  var src = avatarSrcFor(wdAgent, agentById(wdAgent)) || "";
+  var m = src.match(/\/([a-z]+)\.(?:png|webp)$/);
+  if(!m) return "cat";
+  return PET_ANIMAL[m[1]] || "cat";
+}
+function wdOutfitPrompt(){
+  var o = outfitFor(wdAgent);
+  var bits = [];
+  OUTFIT_CATS.forEach(function(cat){
+    var opt = outfitOpt(cat.key, o[cat.key]);
+    if(opt && opt.en) bits.push(opt.en);
+  });
+  var wearing = bits.length ? "wearing " + bits.join(", ") : "wearing cute clothes";
+  return "kawaii chubby pet " + wdPetAnimal() + ", " + wearing + ", soft 3D render, big eyes, centered, plain light background";
+}
+var wdUrl = "";
+function wdGenerate(){
+  var url = "https://image.pollinations.ai/prompt/" + encodeURIComponent(wdOutfitPrompt()) + "?width=512&height=512&nologo=true&seed=" + Math.floor(Math.random()*1000000);
+  wdUrl = url;
+  $("wdAiBox").hidden = false;
+  $("btnWdUse").disabled = true;
+  $("wdAiStatus").textContent = "正在按这身搭配画萌宠，稍等一下…";
+  var img = $("wdAiImg");
+  img.onload = function(){ $("wdAiStatus").textContent = "画好啦！"; $("btnWdUse").disabled = false; $("btnWdUse").hidden = false; };
+  img.onerror = function(){ $("wdAiStatus").textContent = "生成太快了（免费接口限流），等 45 秒再点一次。"; };
+  img.src = url;
+}
+$("btnWdAI").addEventListener("click", wdGenerate);
+$("btnWdUse").addEventListener("click", function(){
+  if(!wdUrl) return;
+  $("wdAiStatus").textContent = "正在换上…";
+  function done(url){
+    avatarChoices()[wdAgent] = url;
+    delete outfitChoices()[wdAgent];
+    save(); renderWardrobe(); renderAll();
+    toast("新萌宠换好啦，衣服已经画在身上了");
+  }
+  fetch(wdUrl, {mode:"cors"}).then(function(r){ if(!r.ok) throw new Error("http " + r.status); return r.blob(); }).then(function(blob){
+    var img = new Image();
+    img.onload = function(){
+      try{
+        var size = 192, canvas = document.createElement("canvas");
+        canvas.width = size; canvas.height = size;
+        var ctx = canvas.getContext("2d");
+        var scale = Math.max(size / img.width, size / img.height);
+        var w = img.width * scale, h = img.height * scale;
+        ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+        var dataUrl = canvas.toDataURL("image/png");
+        if(dataUrl.length > 500000) dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+        done(dataUrl);
+      }catch(e){ done(wdUrl); }
+    };
+    img.onerror = function(){ done(wdUrl); };
+    img.src = URL.createObjectURL(blob);
+  }).catch(function(){ done(wdUrl); });
+});
+/* 👗 换装秀：穿了衣服的萌宠轮流站出来亮个相（复用说话时站出来的放大动画），一圈就结束 */
+var wdShowing = false;
+function wdShow(){
+  if(wdShowing){ toast("换装秀正在进行，等这一圈走完"); return; }
+  var g = activeGroup(); if(!g) return;
+  var members = groupMembers(g).filter(function(a){
+    var o = outfitFor(a.id);
+    return o.hat !== "none" || o.top !== "none" || o.bottom !== "none" || o.shoes !== "none" || o.accessory !== "none";
+  });
+  if(!members.length){ toast("还没人换衣服，先给大伙儿挑几件吧"); return; }
+  wdShowing = true;
+  closeModals();
+  var i = 0;
+  function next(){
+    if(i >= members.length){ wdShowing = false; return; }
+    var a = members[i++];
+    var el = $("pet-" + a.id);
+    var bubble = $("roomBubble");
+    var o = outfitFor(a.id);
+    var parts = OUTFIT_CATS.map(function(cat){
+      var opt = outfitOpt(cat.key, o[cat.key]);
+      return (opt && opt.id !== "none") ? opt.label : "";
+    }).filter(Boolean).join(" + ");
+    if(el){
+      el.classList.add("speaking");
+      $("room").classList.add("has-speaker");
+      if(bubble){ bubble.textContent = "👗 " + a.name + "：" + parts; bubble.style.display = "block"; bubble.style.left = STAGE.x + "%"; bubble.style.top = STAGE.y + "%"; }
+    }
+    setTimeout(function(){
+      if(el) el.classList.remove("speaking");
+      $("room").classList.remove("has-speaker");
+      if(bubble) bubble.style.display = "none";
+      next();
+    }, 1800);
+  }
+  next();
+}
+$("btnWdShow").addEventListener("click", wdShow);
+
 /* 技能抽屉（默认隐藏，点工具栏「技能」打开，点外面收起） */
 $("btnOpenRight").addEventListener("click", function(){ $("rightBar").classList.toggle("open"); });
 document.addEventListener("click", function(e){
@@ -2223,7 +2577,7 @@ var roomState = {}; /* agentId -> {seat:{x,y}, busy:bool} */
 function renderRoom(){
   var box = $("roomPets"); if(!box) return;
   var members = groupMembers(activeGroup());
-  var sig = members.map(function(a){ return a.id + "@" + avatarSrcFor(a.id, a); }).join(",");
+  var sig = members.map(function(a){ return a.id + "@" + avatarSrcFor(a.id, a) + "@" + outfitSig(a.id); }).join(",");
   if(sig !== roomSig){
     roomSig = sig;
     box.innerHTML = "";
@@ -2241,7 +2595,7 @@ function renderRoom(){
       div.style.setProperty("--plx", (0.45 + depth * 0.65).toFixed(2));
       div.innerHTML = '<div class="pet-inner"><div class="pava" style="background:' + (a.color || "#888") + '">' + esc(a.name.slice(0,1)) +
         '<img src="' + esc(src || FALLBACK_AVA) + '" alt="" onerror="petImgErr(this)">' +
-        '</div><div><span class="pname">' + esc(a.name) + '</span></div></div>';
+        '</div>' + outfitHtml(a.id) + '<div><span class="pname">' + esc(a.name) + '</span></div></div>';
       box.appendChild(div);
     });
   }
