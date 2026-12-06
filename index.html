@@ -66,8 +66,18 @@
   .agent-item{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 9px;border-radius:12px;background:var(--surface);margin-bottom:6px;border:1px solid var(--line)}
   .agent-item .aname{font-weight:600;font-size:14px;line-height:1.3}
   .agent-item .apers{font-size:12px;color:var(--muted);line-height:1.45}
-  .avatar{width:38px;height:38px;border-radius:50%;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;flex:0 0 38px}
+  .avatar{width:38px;height:38px;border-radius:50%;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;flex:0 0 38px;position:relative;overflow:hidden}
   .avatar.sm{width:28px;height:28px;font-size:12px;flex-basis:28px}
+  .avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+  .ava-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:6px}
+  .ava-opt{border:2px solid var(--line);border-radius:14px;background:var(--surface2);padding:6px 4px 4px;min-height:0;display:flex;flex-direction:column;align-items:center;gap:3px}
+  .ava-opt:hover{border-color:var(--muted)}
+  .ava-opt.sel{border-color:var(--accent)}
+  .ava-opt img{width:52px;height:52px;border-radius:50%;object-fit:cover;display:block;background:var(--surface)}
+  .ava-opt .ava-name{font-size:12px;color:var(--muted)}
+  .ava-preview{display:flex;align-items:center;gap:12px;background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:6px}
+  .ava-preview .avatar{width:52px;height:52px;flex-basis:52px;font-size:20px}
+  .change-ava-btn{flex:0 0 auto}
   .badge{font-size:11px;background:var(--accent-soft);color:var(--accent);border-radius:20px;padding:1px 8px;font-weight:600;white-space:nowrap}
   .agent-item .grow{flex:1;min-width:0}
   .invite-btn{flex:1 0 100%;min-height:46px;font-size:15px;font-weight:700;border-radius:10px}
@@ -202,7 +212,8 @@
     <div style="padding:0 14px"><div id="groupList"></div></div>
     <hr class="divider" style="margin:12px 14px">
     <div class="side-head" style="padding-top:0"><h2>AI 大厅</h2><button class="small primary" id="btnAddAgent">＋ 添加 AI</button></div>
-    <div class="side-sub">名单没有上限，把任意 AI 拉进当前群一起聊。</div>
+    <div class="side-sub">名单没有上限，把任意 AI 拉进当前群一起聊。点卡片上的「换头像」可以给每位 AI 换萌宠形象或自定义图片。</div>
+    <div style="padding:0 14px 8px"><button id="btnMyAvatar" style="width:100%">🎨 换我的头像</button></div>
     <div style="padding:0 14px 10px"><button class="primary join-all" id="btnJoinAllSide" hidden>＋ 全部 AI 加入本群</button></div>
     <div class="side-scroll" style="padding-top:0"><div id="lobbyList"></div></div>
   </aside>
@@ -369,6 +380,24 @@
   </div>
 </div>
 
+<!-- 换头像 -->
+<div class="modal-back" id="modalAvatar">
+  <div class="modal">
+    <h3 id="avaTitle">换头像</h3>
+    <p class="hint">从萌宠形象里挑一个，或者上传你自己的图片。选择只保存在这台设备上，不会上传到任何服务器。</p>
+    <div class="ava-preview" id="avaPreview"></div>
+    <label>萌宠形象</label>
+    <div class="ava-grid" id="avaGrid"></div>
+    <label>自定义形象</label>
+    <button id="btnUploadAvatar" style="width:100%">📷 上传自己的图片</button>
+    <input type="file" id="avaFile" accept="image/*" hidden>
+    <div class="actions">
+      <button id="btnResetAvatar">恢复默认</button>
+      <button data-close>完成</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast"></div>
 
 <script>
@@ -409,6 +438,44 @@ function save(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }catc
 function agentById(id){ for(var i=0;i<state.agents.length;i++) if(state.agents[i].id===id) return state.agents[i]; return null; }
 function activeGroup(){ for(var i=0;i<state.groups.length;i++) if(state.groups[i].id===state.activeGroupId) return state.groups[i]; return state.groups[0]; }
 function groupMembers(g){ return g.memberIds.map(agentById).filter(Boolean); }
+
+/* ================= 萌宠头像 ================= */
+var AVATAR_BASE = "https://tangzhanggui22.github.io/ai-group-chatroom/avatars/";
+var PET_AVATARS = [
+  {file:"tangtang.png", label:"糖糖 · 粉猫"},
+  {file:"shenjing.png", label:"沈静 · 蓝灰猫"},
+  {file:"ganggang.png", label:"杠杠 · 小狐狸"},
+  {file:"xiaoxiao.png", label:"笑笑 · 柴犬"},
+  {file:"mengmeng.png", label:"梦梦 · 兔子"},
+  {file:"xiaomo.png", label:"小墨 · 熊猫"},
+  {file:"ama.png", label:"阿码 · 耳机猫"},
+  {file:"laochen.png", label:"老陈 · 棕熊"},
+  {file:"xiaoli.png", label:"小理 · 小浣熊"},
+  {file:"laozhou.png", label:"老周 · 猫头鹰"},
+  {file:"axu.png", label:"阿叙 · 小鹿"}
+];
+var PET_BY_ID = { a1:"shenjing.png", a2:"mengmeng.png", a3:"ganggang.png", a4:"xiaoxiao.png", a5:"xiaomo.png", a6:"ama.png", a7:"laochen.png", a8:"xiaoli.png", a9:"laozhou.png", a10:"axu.png", tangtang:"tangtang.png" };
+var PET_BY_NAME = { "糖糖":"tangtang.png", "沈静":"shenjing.png", "杠杠":"ganggang.png", "笑笑":"xiaoxiao.png", "梦梦":"mengmeng.png", "小墨":"xiaomo.png", "阿码":"ama.png", "老陈":"laochen.png", "小理":"xiaoli.png", "老周":"laozhou.png", "阿叙":"axu.png" };
+function avatarChoices(){ if(!state.avatarChoices) state.avatarChoices = {}; return state.avatarChoices; }
+function avatarSrcFor(key, agent){
+  var chosen = avatarChoices()[key];
+  if(chosen) return chosen;
+  if(agent){
+    var f = PET_BY_ID[agent.id] || PET_BY_NAME[agent.name];
+    if(f) return AVATAR_BASE + f;
+  }
+  return "";
+}
+function avatarHtml(agent, sm){
+  var src = avatarSrcFor(agent.id, agent);
+  var img = src ? '<img src="' + esc(src) + '" alt="" loading="lazy" onerror="this.remove()">' : "";
+  return '<div class="avatar' + (sm ? " sm" : "") + '" style="background:' + (agent.color || "#888") + '">' + esc(agent.name.slice(0,1)) + img + '</div>';
+}
+function userAvatarHtml(sm){
+  var src = avatarSrcFor("user", null);
+  var img = src ? '<img src="' + esc(src) + '" alt="" loading="lazy" onerror="this.remove()">' : "";
+  return '<div class="avatar' + (sm ? " sm" : "") + '" style="background:#8a7f6a">我' + img + '</div>';
+}
 
 /* 糖糖住进来：老用户第一次加载新版时，把她补进大厅并拉进当前群（只执行一次） */
 (function ensureTangtang(){
@@ -912,12 +979,16 @@ function renderLobby(){
     var inGroup = g.memberIds.indexOf(a.id) >= 0;
     var groupCount = state.groups.filter(function(gr){ return gr.memberIds.indexOf(a.id)>=0; }).length;
     return '<div class="agent-item">' +
-      '<div class="avatar" style="background:' + a.color + '">' + esc(a.name.slice(0,1)) + '</div>' +
+      avatarHtml(a) +
       '<div class="grow"><div class="aname">' + esc(a.name) + (((a.relay && a.relay.base) || (a.id==="tangtang" && state.settings.relayUrl)) ? ' <span class="badge">中转接入</span>' : '') + '</div><div class="apers">' + esc(a.personality) + '</div>' +
       '<div style="font-size:11px;color:var(--muted)">在 ' + groupCount + ' 个群 · 会 ' + a.skills.length + ' 项技能</div></div>' +
+      '<button class="small change-ava-btn" data-ava="' + a.id + '">换头像</button>' +
       (inGroup ? '<span class="badge">在群中</span>' : '<button class="primary invite-btn" data-invite="' + a.id + '">＋ 拉进群</button>') +
       '</div>';
   }).join("");
+  Array.prototype.forEach.call(document.querySelectorAll("[data-ava]"), function(el){
+    el.addEventListener("click", function(){ openAvatarPicker(el.getAttribute("data-ava")); });
+  });
   Array.prototype.forEach.call(document.querySelectorAll("[data-invite]"), function(el){
     el.addEventListener("click", function(){
       var id = el.getAttribute("data-invite");
@@ -962,7 +1033,7 @@ function renderMembers(){
   $("chatMeta").textContent = groupMembers(g).length + " 位 AI 在场";
   $("topicInput").value = g.topic || "";
   $("memberStrip").innerHTML = groupMembers(g).map(function(a){
-    return '<span class="member-chip"><span class="avatar sm" style="background:' + a.color + '">' + esc(a.name.slice(0,1)) + '</span>' + esc(a.name) +
+    return '<span class="member-chip">' + avatarHtml(a, true) + esc(a.name) +
       '<button data-remove="' + a.id + '" title="移出本群">✕</button></span>';
   }).join("") + '<span style="font-size:12px;color:var(--muted)">点下方「全部 AI 加入」可一键拉满，人数不限</span>';
   Array.prototype.forEach.call(document.querySelectorAll("[data-remove]"), function(el){
@@ -990,10 +1061,10 @@ function renderMessages(){
       var vframe = m.videoKind==="youtube"
         ? '<div class="video-frame"><iframe src="https://www.youtube.com/embed/' + esc(m.videoId) + '" title="' + esc(m.videoTitle || "视频") + '" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>'
         : '<div class="video-frame"><video src="' + esc(m.videoUrl) + '" controls preload="metadata" playsinline></video></div>';
-      return '<div class="msg' + (m.senderId==="user" ? " me" : "") + '"><div class="avatar" style="background:' + vcolor + '">' + esc(m.senderName.slice(0,1)) + '</div><div class="body"><div class="meta"><span class="name" style="color:' + vcolor + '">' + esc(m.senderName) + '</span><span>' + nowTime(m.at) + '</span></div><div class="bubble"><div>🎬 ' + esc(m.videoTitle || "分享了一个视频") + '</div>' + vframe + '<div class="video-actions"><button data-screen="' + m.id + '">📺 放到顶部放映</button><a href="' + esc(m.videoUrl) + '" target="_blank" rel="noopener">打开原链接</a></div></div></div></div>';
+      return '<div class="msg' + (m.senderId==="user" ? " me" : "") + '">' + (m.senderId==="user" ? userAvatarHtml() : (va ? avatarHtml(va) : '<div class="avatar" style="background:' + vcolor + '">' + esc(m.senderName.slice(0,1)) + '</div>')) + '<div class="body"><div class="meta"><span class="name" style="color:' + vcolor + '">' + esc(m.senderName) + '</span><span>' + nowTime(m.at) + '</span></div><div class="bubble"><div>🎬 ' + esc(m.videoTitle || "分享了一个视频") + '</div>' + vframe + '<div class="video-actions"><button data-screen="' + m.id + '">📺 放到顶部放映</button><a href="' + esc(m.videoUrl) + '" target="_blank" rel="noopener">打开原链接</a></div></div></div></div>';
     }
     if(m.type==="question"){
-      return '<div class="msg me"><div class="avatar" style="background:#8a7f6a">我</div><div class="body"><div class="meta"><span>' + nowTime(m.at) + '</span><span class="name">我</span></div><div class="bubble"><span class="q-tag">？提问</span>' + esc(m.content) + '</div></div></div>';
+      return '<div class="msg me">' + userAvatarHtml() + '<div class="body"><div class="meta"><span>' + nowTime(m.at) + '</span><span class="name">我</span></div><div class="bubble"><span class="q-tag">？提问</span>' + esc(m.content) + '</div></div></div>';
     }
     if(m.type==="teach"){
       var ta = agentById(m.senderId);
@@ -1013,15 +1084,15 @@ function renderMessages(){
       var foot = cur >= total
         ? '<div class="teach-foot"><span class="teach-prog">🎉 全部 ' + total + ' 步已完成</span></div>'
         : '<div class="teach-foot"><span class="teach-prog">进度：第 ' + (cur + 1) + ' / ' + total + ' 步 · 做完点「完成这步」，或在下面输入「下一步」</span><button data-next="' + m.id + '">下一步 ›</button></div>';
-      return '<div class="msg"><div class="avatar" style="background:' + tcolor + '">' + esc(m.senderName.slice(0,1)) + '</div><div class="body"><div class="meta"><span class="name" style="color:' + tcolor + '">' + esc(m.senderName) + '</span><span class="badge">📚 手把手教学</span><span>' + nowTime(m.at) + '</span></div><div class="bubble"><div class="teach-q">问题：' + esc(m.question || "") + '</div>' + stepsHtml + foot + '</div></div></div>';
+      return '<div class="msg">' + (ta ? avatarHtml(ta) : '<div class="avatar" style="background:' + tcolor + '">' + esc(m.senderName.slice(0,1)) + '</div>') + '<div class="body"><div class="meta"><span class="name" style="color:' + tcolor + '">' + esc(m.senderName) + '</span><span class="badge">📚 手把手教学</span><span>' + nowTime(m.at) + '</span></div><div class="bubble"><div class="teach-q">问题：' + esc(m.question || "") + '</div>' + stepsHtml + foot + '</div></div></div>';
     }
     if(m.type==="user"){
-      return '<div class="msg me"><div class="avatar" style="background:#8a7f6a">我</div><div class="body"><div class="meta"><span>' + nowTime(m.at) + '</span><span class="name">我</span></div><div class="bubble">' + esc(m.content) + '</div></div></div>';
+      return '<div class="msg me">' + userAvatarHtml() + '<div class="body"><div class="meta"><span>' + nowTime(m.at) + '</span><span class="name">我</span></div><div class="bubble">' + esc(m.content) + '</div></div></div>';
     }
     var a = agentById(m.senderId);
     var color = a ? a.color : "#888";
     var briefBadge = m.brief ? '<span class="badge">💡 先简答</span>' : '';
-    return '<div class="msg"><div class="avatar" style="background:' + color + '">' + esc(m.senderName.slice(0,1)) + '</div><div class="body"><div class="meta"><span class="name" style="color:' + color + '">' + esc(m.senderName) + '</span>' + briefBadge + '<span>' + nowTime(m.at) + '</span></div><div class="bubble">' + esc(m.content) + '</div></div></div>';
+    return '<div class="msg">' + (a ? avatarHtml(a) : '<div class="avatar" style="background:' + color + '">' + esc(m.senderName.slice(0,1)) + '</div>') + '<div class="body"><div class="meta"><span class="name" style="color:' + color + '">' + esc(m.senderName) + '</span>' + briefBadge + '<span>' + nowTime(m.at) + '</span></div><div class="bubble">' + esc(m.content) + '</div></div></div>';
   }).join("");
   Array.prototype.forEach.call(box.querySelectorAll("[data-screen]"), function(el){
     el.addEventListener("click", function(){
@@ -1064,7 +1135,7 @@ function showTyping(agent){
   var box = $("messages");
   var div = document.createElement("div");
   div.className = "typing"; div.id = "typingRow";
-  div.innerHTML = '<div class="avatar sm" style="background:' + agent.color + '">' + esc(agent.name.slice(0,1)) + '</div><span>' + esc(agent.name) + ' 正在输入</span><span class="dots"><span></span><span></span><span></span></span>';
+  div.innerHTML = avatarHtml(agent, true) + '<span>' + esc(agent.name) + ' 正在输入</span><span class="dots"><span></span><span></span><span></span></span>';
   box.appendChild(div); box.scrollTop = box.scrollHeight;
 }
 function hideTyping(){ var t = $("typingRow"); if(t) t.remove(); }
@@ -1083,7 +1154,7 @@ function renderSkills(){
     var chips = a.skills.length ? a.skills.map(function(s){
       return '<span class="chip">' + esc(s.name) + (s.from && s.from!=="天生就会" ? ' <small>← ' + esc(s.from) + '</small>' : '') + '</span>';
     }).join("") : '<span class="chip none">还没有技能，去传授一个吧</span>';
-    return '<div class="skill-agent"><div class="skill-agent-head"><span class="avatar sm" style="background:' + a.color + '">' + esc(a.name.slice(0,1)) + '</span>' + esc(a.name) + '</div><div class="chips">' + chips + '</div></div>';
+    return '<div class="skill-agent"><div class="skill-agent-head">' + avatarHtml(a, true) + esc(a.name) + '</div><div class="chips">' + chips + '</div></div>';
   }).join("");
   $("addSkillAgent").innerHTML = state.agents.map(function(a){ return '<option value="' + a.id + '">' + esc(a.name) + '</option>'; }).join("");
   var tl = $("transferList");
@@ -1247,7 +1318,7 @@ $("btnExport").addEventListener("click", function(){
 /* 新建群 */
 $("btnNewGroup").addEventListener("click", function(){
   $("ngMembers").innerHTML = state.agents.map(function(a){
-    return '<label><input type="checkbox" value="' + a.id + '"' + (activeGroup().memberIds.indexOf(a.id)>=0 ? " checked" : "") + '><span class="avatar sm" style="background:' + a.color + '">' + esc(a.name.slice(0,1)) + '</span>' + esc(a.name) + '<span style="color:var(--muted);font-size:12px">' + esc(a.personality.slice(0,16)) + '…</span></label>';
+    return '<label><input type="checkbox" value="' + a.id + '"' + (activeGroup().memberIds.indexOf(a.id)>=0 ? " checked" : "") + '>' + avatarHtml(a, true) + esc(a.name) + '<span style="color:var(--muted);font-size:12px">' + esc(a.personality.slice(0,16)) + '…</span></label>';
   }).join("");
   openModal("modalGroup");
 });
@@ -1365,6 +1436,76 @@ $("btnInviteRelay").addEventListener("click", function(){
   $("invName").value = ""; $("invUrl").value = "";
   toast(name + " 已加入大厅和当前群");
   if(!running) setRunning(true);
+});
+
+/* 换头像：选萌宠或上传自己的图片，只存本机 localStorage */
+var avaTarget = "user";
+function openAvatarPicker(key){
+  if(key !== "user" && !agentById(key)) return;
+  avaTarget = key;
+  var name = key === "user" ? "我" : agentById(key).name;
+  $("avaTitle").textContent = "给「" + name + "」换头像";
+  renderAvatarPicker();
+  openModal("modalAvatar");
+}
+function renderAvatarPicker(){
+  var key = avaTarget;
+  var agent = key === "user" ? null : agentById(key);
+  if(key !== "user" && !agent) return;
+  var cur = avatarSrcFor(key, agent);
+  $("avaPreview").innerHTML = (key === "user" ? userAvatarHtml() : avatarHtml(agent)) +
+    '<div style="min-width:0"><div style="font-weight:600">' + esc(key === "user" ? "我" : agent.name) + '</div>' +
+    '<div style="font-size:12px;color:var(--muted)">这就是现在的头像；图片加载不出来时会自动显示彩色首字，不会出现破图。</div></div>';
+  $("avaGrid").innerHTML = PET_AVATARS.map(function(p){
+    var url = AVATAR_BASE + p.file;
+    return '<button type="button" class="ava-opt' + (cur === url ? " sel" : "") + '" data-pet="' + esc(p.file) + '">' +
+      '<img src="' + esc(url) + '" alt="' + esc(p.label) + '" loading="lazy" onerror="this.remove()">' +
+      '<span class="ava-name">' + esc(p.label) + '</span></button>';
+  }).join("");
+  Array.prototype.forEach.call(document.querySelectorAll("#avaGrid [data-pet]"), function(el){
+    el.addEventListener("click", function(){
+      avatarChoices()[avaTarget] = AVATAR_BASE + el.getAttribute("data-pet");
+      save(); renderAvatarPicker(); renderAll();
+      toast("头像已换好");
+    });
+  });
+}
+$("btnMyAvatar").addEventListener("click", function(){ openAvatarPicker("user"); });
+$("btnResetAvatar").addEventListener("click", function(){
+  delete avatarChoices()[avaTarget];
+  save(); renderAvatarPicker(); renderAll();
+  toast("已恢复默认头像");
+});
+$("btnUploadAvatar").addEventListener("click", function(){ $("avaFile").click(); });
+$("avaFile").addEventListener("change", function(){
+  var file = this.files && this.files[0];
+  this.value = "";
+  if(!file) return;
+  if(!/^image\//.test(file.type)){ toast("请选择图片文件"); return; }
+  var reader = new FileReader();
+  reader.onload = function(){
+    var img = new Image();
+    img.onload = function(){
+      try{
+        var size = 192;
+        var canvas = document.createElement("canvas");
+        canvas.width = size; canvas.height = size;
+        var ctx = canvas.getContext("2d");
+        var scale = Math.max(size / img.width, size / img.height);
+        var w = img.width * scale, h = img.height * scale;
+        ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+        var dataUrl = canvas.toDataURL("image/png");
+        if(dataUrl.length > 500000) dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+        avatarChoices()[avaTarget] = dataUrl;
+        save(); renderAvatarPicker(); renderAll();
+        toast("自定义头像已保存（只存在这台设备上）");
+      }catch(e){ toast("这张图片处理失败，换一张试试"); }
+    };
+    img.onerror = function(){ toast("这张图片读不出来，换一张试试"); };
+    img.src = reader.result;
+  };
+  reader.onerror = function(){ toast("读取图片失败"); };
+  reader.readAsDataURL(file);
 });
 
 /* 移动端抽屉 */
