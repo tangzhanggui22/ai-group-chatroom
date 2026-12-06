@@ -261,7 +261,7 @@
   .room-floor{position:absolute;left:-14%;right:-14%;bottom:-9%;height:56%;z-index:0;transform:rotateX(62deg);transform-origin:50% 100%;background:repeating-linear-gradient(90deg,rgba(122,74,32,.28) 0 2px,rgba(122,74,32,0) 2px 52px),linear-gradient(180deg,#c99a5f 0%,#dcb47e 55%,#eccf9f 100%);box-shadow:inset 0 10px 18px rgba(90,50,15,.28)}
   .room-rug{position:absolute;left:29%;bottom:5%;width:42%;height:38%;border-radius:50%;background:radial-gradient(ellipse at center,#c96f4a 0%,#a85438 55%,#8f4530 100%);box-shadow:inset 0 0 0 5px rgba(255,220,180,.28),0 2px 6px rgba(0,0,0,.18)}
   @media (prefers-color-scheme: dark){.room-floor{background:repeating-linear-gradient(90deg,rgba(0,0,0,.35) 0 2px,rgba(0,0,0,0) 2px 52px),linear-gradient(180deg,#4a3421 0%,#5d422a 55%,#6b4d31 100%)}.room-rug{background:radial-gradient(ellipse at center,#7a4a3a 0%,#5f382c 55%,#4e2d24 100%)}}
-  #roomPets{transform-style:preserve-3d}
+  #roomPets{position:absolute;inset:0;transform-style:preserve-3d}
   .furn{position:absolute;z-index:1;transform:translateZ(var(--fz,0px)) translate(calc(var(--px,0px)*var(--plx,.5)),calc(var(--py,0px)*var(--plx,.5)));transition:transform .25s ease-out}
   .furn-label{font-size:11px;color:#7a5c33;margin-bottom:2px;font-weight:600}
   @media (prefers-color-scheme: dark){.furn-label{color:#d8c39a}}
