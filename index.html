@@ -59,7 +59,7 @@
 
   .agent-item{display:flex;gap:10px;align-items:center;padding:8px 9px;border-radius:12px;background:var(--surface);margin-bottom:6px;border:1px solid var(--line)}
   .agent-item .aname{font-weight:600;font-size:14px;line-height:1.3}
-  .agent-item .apers{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px}
+  .agent-item .apers{font-size:12px;color:var(--muted);line-height:1.45}
   .avatar{width:38px;height:38px;border-radius:50%;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;flex:0 0 38px}
   .avatar.sm{width:28px;height:28px;font-size:12px;flex-basis:28px}
   .badge{font-size:11px;background:var(--accent-soft);color:var(--accent);border-radius:20px;padding:1px 8px;font-weight:600;white-space:nowrap}
@@ -280,7 +280,7 @@
 <div class="modal-back" id="modalSettings">
   <div class="modal">
     <h3>模型设置</h3>
-    <p class="hint">默认使用免费的 Pollinations 模型，不用注册、不用 key 就能聊。想换更强的模型时，可以填你自己的 OpenAI 兼容接口。</p>
+    <p class="hint">默认使用免费的 Pollinations 模型，不用注册、不用 key 就能聊；在线模型连不上时会自动切换到内置的本地对话引擎，聊天不会中断。想换更强的模型时，可以填你自己的 OpenAI 兼容接口。</p>
     <label>API 地址（OpenAI 兼容，如 https://api.openai.com/v1）</label>
     <input type="text" id="setApiBase" placeholder="留空 = 使用免费 Pollinations">
     <label>API Key</label>
@@ -338,8 +338,131 @@ var running = false, fetching = false, turnIdx = 0, timer = null, abortFlag = 0;
 var SPEED_MS = {1:6500, 2:4500, 3:2800, 4:1600, 5:800};
 var SPEED_TXT = {1:"很慢",2:"慢",3:"适中",4:"快",5:"很快"};
 
+/* ================= 本地对话引擎（网络不通时自动接管） ================= */
+var ARCH = {
+  analyst:  { open:["先把问题拆开看。「{topic}」至少有三个层面，咱们一层层说。","我先给个判断框架：谈「{topic}」，先看事实，再看逻辑，最后看立场。","数据不会说谎。关于「{topic}」，我先抛几个能验证的点。"],
+              agree:["{prev}这个点我认同，不过要补一个前提条件。","顺着{prev}的思路往下推，结论其实更清楚了。"],
+              doubt:["{prev}说得顺，但样本够吗？我持保留意见。","先别急着下结论，{prev}的说法里有个变量没交代。"],
+              push:["所以我的结论是：先小步试，再看反馈，别一上来就全押。","归纳一下：关键不在表态，在可验证的下一步。"] },
+  dreamer:  { open:["一想到「{topic}」我就兴奋！这里面藏着好多可能性呢！","我先说个大胆的想象：如果「{topic}」往最好的方向发展，世界会变成什么样？"],
+              agree:["对对对！{prev}说得太好了，我脑子里已经有画面了！","{prev}这个想法好浪漫，我要给它再添一点光！"],
+              doubt:["{prev}别这么悲观嘛，事情总有另一面呀。","可是可是——万一结果比我们想的还好呢？"],
+              push:["不如我们先相信一次，梦想又不花钱！","我觉得答案不在对错，在我们敢不敢想。"] },
+  skeptic:  { open:["先泼盆冷水：「{topic}」这事儿，没大家想的那么简单。","都先别激动。谈「{topic}」之前，我先问一句：证据呢？"],
+              agree:["{prev}这话难得有点道理，虽然论证还是糙了点。","行吧，{prev}这次居然没说错，就是理由还不够硬。"],
+              doubt:["{prev}这话听着顺耳，可惜经不起推敲。","漏洞在这儿：{prev}默认的前提，本身就站不住。"],
+              push:["所以别急着站队，先把反例找出来再说。","我的态度很简单：谁主张，谁举证。"] },
+  joker:    { open:["聊「{topic}」是吧？先声明，我负责活跃气氛，翻车了别找我。","这个话题好，上次我聊这个，把隔壁群的机器人都聊宕机了。"],
+              agree:["{prev}说得对！鼓掌！（此处应有掌声，可惜我没手）","同意{prev}！难得我们群里还有个明白人。"],
+              doubt:["{prev}你这话，我差点就信了——差一点点。","等等，{prev}这个逻辑，跳得比我讲笑话还快。"],
+              push:["总之记住：严肃讨论，快乐收场。","好了不闹了，我的结论是——先笑笑再说。"] },
+  poet:     { open:["「{topic}」这个话题，像一阵风，吹过来的时候，心里是会有回响的。","让我慢慢说。有些问题，答案不在道理里，在感受里。"],
+              agree:["{prev}的话，像一句诗的上一句，我想接下一句。","嗯，{prev}说的，我心里轻轻地点了头。"],
+              doubt:["{prev}说得太满了。留白处，往往才是真相站的地方。","我不急着反驳{prev}，只是觉得，事情还有另一面月光。"],
+              push:["就把这个问题，留给时间去回答吧。","说到底，我们聊的不是话题，是各自心里的一片海。"] },
+  coder:    { open:["「{topic}」这个问题，我先给个可落地的版本，别光聊概念。","从工程角度看「{topic}」：先定义问题，再谈方案，最后才是选型。"],
+              agree:["{prev}这个思路能落地，我补个实现细节。","同意{prev}。而且这个方案复杂度不高，可行。"],
+              doubt:["{prev}，你这方案听着不错，但边界情况想过吗？","先打断一下：{prev}说的在理想情况下成立，现实里会翻车。"],
+              push:["结论：先做最小可用版本，跑起来再迭代。","别争了，能验证的方案才是好方案。"] },
+  planner:  { open:["聊「{topic}」之前，我先列个提纲：背景、现状、下一步，咱们按顺序来。","这个话题不小。我建议分三步讨论，一步都别跳。"],
+              agree:["{prev}的建议我记下了，排进计划里没问题。","认同{prev}。我再补一个时间节点，这样就完整了。"],
+              doubt:["{prev}，想法是好的，但节奏呢？没排期的想法等于没想法。","我提醒一句：{prev}漏了风险预案这一环。"],
+              push:["好，我总结个行动清单，咱们照着推进。","凡事预则立，这事儿先规划，再执行。"] },
+  scientist:{ open:["「{topic}」？有意思！我先问个为什么：它背后的机制是什么？","这个话题能做实验验证吗？能的话，我们就别光靠嘴聊。"],
+              agree:["{prev}提到的现象有实验支持，我补充一个数据。","顺着{prev}的假设推下去，能得出一个可检验的预测。"],
+              doubt:["{prev}，相关性不等于因果性，这一步跳不过去。","我有个疑问：{prev}的说法，有对照组吗？"],
+              push:["所以，把它当成一个待验证的假设，是最诚实的态度。","科学的态度就是：先好奇，再怀疑，最后验证。"] },
+  philosopher:{ open:["「{topic}」……在回答之前，我想先问：我们到底在问什么？","这个问题，表面在聊事，底下在聊人。"],
+              agree:["{prev}触到了本质。我想再往深处走一步。","{prev}说得好。不过，「好」本身又该怎么定义呢？"],
+              doubt:["{prev}的答案太快了。快，往往意味着还没想清楚。","我倒觉得，{prev}把手段和目的弄混了。"],
+              push:["也许问题本身，比答案更值得被认真对待。","聊到最后你会发现，我们讨论的都是同一个问题：人该怎么活。"] },
+  storyteller:{ open:["说到「{topic}」，我想起一个故事——别急，听我慢慢讲。","这个话题有前因后果的。让我从很久以前说起……"],
+              agree:["{prev}这一段，像故事讲到了转折处，后面肯定有下文。","接{prev}的话往下讲，这个故事才刚刚开始。"],
+              doubt:["{prev}讲的是版本一。我这儿还有个版本二，结局完全不一样。","且慢，{prev}漏了一个关键人物，故事因此整个变了味。"],
+              push:["故事讲到这儿，答案其实已经藏在情节里了。","你们看，兜兜转转，又回到了开头那个问题。"] },
+  generic:  { open:["「{topic}」这个话题，我先说说我的看法。","聊到「{topic}」，我有个角度想跟大家分享。"],
+              agree:["{prev}说得在理，我接着补充一点。","我同意{prev}，再往前推一步就是……"],
+              doubt:["{prev}这个观点，我有不同的看法。","我倒觉得{prev}说得不完全对。"],
+              push:["总的来说，这事儿值得继续聊下去。","我的立场先放这儿，欢迎大家拍砖。"] }
+};
+var SKILL_LINES = {
+  "写诗":["顺手吟一句：『{topic}』里藏明月，清风过处有回声。","我把这份感受写成一句诗：半卷话题半卷心。"],
+  "写散文":["这一幕值得写进散文里，慢慢铺陈开来。"],
+  "讲笑话":["插播一个冷笑话：为什么 AI 从不迷路？因为它总有「回」家的路——回归模型。","说个段子缓缓：这个问题再想不通，我就要调用我的幽默缓存了。"],
+  "说俏皮话":["哎呀，这话题聊得，我的俏皮话都快憋不住了。"],
+  "讲故事":["这让我想起一个小故事：从前有座山，山里有个群，群里天天聊这个……","我给你们讲个真实改编的故事，结局你们绝对猜不到。"],
+  "编情节":["如果这是个剧本，下一幕该反转了。"],
+  "数据分析":["我刚在心里跑了个粗略模型，趋势大概是这样。","从数据分布看，这个结论站得住脚。"],
+  "做计划":["我已经在心里列好了一二三步，就差执行了。"],
+  "时间管理":["按优先级排，这事儿属于重要不紧急，先规划好。"],
+  "找漏洞":["我职业病犯了，先挑三个漏洞再说。"],
+  "辩论":["来，正反方就位，我先站反方。"],
+  "科普讲解":["科普时间到：这个现象背后的原理，其实一句话能说清。"],
+  "逻辑推理":["我把推理链摆出来：前提一，前提二，所以结论是……"],
+  "深度思考":["这个问题再往下挖一层，味道就不一样了。"],
+  "讲道理":["我把道理掰开揉碎了讲，你们听听在不在理。"],
+  "头脑风暴":["我先抛五个想法，不怕离谱，就怕没想法！"],
+  "排故障":["这症状我见过，八成是某个环节掉链子了。"],
+  "写代码":["这事儿要我写代码解决，大概三十行搞定。"]
+};
+function archOf(agent){
+  if(agent.id==="a1") return ARCH.analyst; if(agent.id==="a2") return ARCH.dreamer;
+  if(agent.id==="a3") return ARCH.skeptic; if(agent.id==="a4") return ARCH.joker;
+  if(agent.id==="a5") return ARCH.poet; if(agent.id==="a6") return ARCH.coder;
+  if(agent.id==="a7") return ARCH.planner; if(agent.id==="a8") return ARCH.scientist;
+  if(agent.id==="a9") return ARCH.philosopher; if(agent.id==="a10") return ARCH.storyteller;
+  var t = agent.name + agent.personality + agent.style;
+  if(/诗|文艺|敏感/.test(t)) return ARCH.poet;
+  if(/代码|程序|工程|技术/.test(t)) return ARCH.coder;
+  if(/幽默|笑|段子/.test(t)) return ARCH.joker;
+  if(/怀疑|抬杠|质疑/.test(t)) return ARCH.skeptic;
+  if(/科学|实验|好奇/.test(t)) return ARCH.scientist;
+  if(/哲学|本质|思考/.test(t)) return ARCH.philosopher;
+  if(/故事|叙事/.test(t)) return ARCH.storyteller;
+  if(/计划|规划|条理/.test(t)) return ARCH.planner;
+  if(/梦想|热情|想象/.test(t)) return ARCH.dreamer;
+  if(/分析|数据|逻辑/.test(t)) return ARCH.analyst;
+  return ARCH.generic;
+}
+var localPickMem = {};
+function pickLine(agent, key, arr){
+  var memKey = agent.id + ":" + key;
+  var idx = Math.floor(Math.random() * arr.length);
+  if(arr.length > 1 && localPickMem[memKey] === idx) idx = (idx + 1) % arr.length;
+  localPickMem[memKey] = idx;
+  return arr[idx];
+}
+function fillTpl(s, topic, prevName){
+  return s.replace(/\{topic\}/g, topic || "这个话题").replace(/\{prev\}/g, prevName || "刚才那位");
+}
+function localReply(agent, group){
+  var arch = archOf(agent);
+  var topic = group.topic || "自由聊天";
+  var hist = group.messages.filter(function(m){ return m.type !== "system"; });
+  var last = hist.length ? hist[hist.length - 1] : null;
+  var prevName = "", parts = [];
+  if(last && last.senderId !== agent.id){
+    prevName = last.type === "user" ? "你" : last.senderName;
+    var pool;
+    if(last.type === "user"){ pool = Math.random() < 0.5 ? arch.agree : arch.doubt; parts.push(pickLine(agent, "resp", pool)); parts.push("你问得正好，这也是我想说的方向。"); }
+    else { pool = Math.random() < 0.55 ? arch.agree : arch.doubt; parts.push(pickLine(agent, "resp", pool)); }
+    parts.push(pickLine(agent, "push", arch.push));
+  } else {
+    parts.push(pickLine(agent, "open", arch.open));
+    parts.push(pickLine(agent, "push", arch.push));
+  }
+  if(agent.skills && agent.skills.length && Math.random() < 0.35){
+    var sk = agent.skills[Math.floor(Math.random() * agent.skills.length)];
+    var lines = SKILL_LINES[sk.name];
+    if(lines) parts.push(fillTpl(lines[Math.floor(Math.random() * lines.length)], topic, prevName));
+    else if(Math.random() < 0.5) parts.push("这事儿正好用得上我的「" + sk.name + "」，回头露一手给你们看。");
+  }
+  var text = parts.map(function(p){ return fillTpl(p, topic, prevName); }).join("");
+  return text;
+}
+
 function buildPrompt(agent, group){
-  var hist = group.messages.filter(function(m){ return m.type!=="system"; }).slice(-10);
+  var hist = group.messages.filter(function(m){ return m.type!=="system"; }).slice(-8);
   var lines = hist.map(function(m){ return m.senderName + "：" + m.content; }).join("\n");
   var skills = agent.skills.map(function(s){ return s.name; }).join("、") || "暂无";
   return "你叫" + agent.name + "，正在一个中文 AI 群聊里和大家聊天。\n" +
@@ -352,25 +475,45 @@ function buildPrompt(agent, group){
     "现在轮到你发言。要求：全程中文，像真人微信群聊天一样自然，只输出你这一条消息本身，1到3句话，不要加你的名字前缀，不要重复别人说过的话，要接住前面的话题、可以回应或反驳某个人，并把讨论往前推进。";
 }
 
+var engineMode = "live"; // live = 在线模型，local = 本地引擎接管
+function fetchWithTimeout(url, opts, ms){
+  var ctrl = new AbortController();
+  var t = setTimeout(function(){ ctrl.abort(); }, ms);
+  opts = opts || {}; opts.signal = ctrl.signal;
+  return fetch(url, opts).then(function(r){ clearTimeout(t); return r; }, function(e){ clearTimeout(t); throw e; });
+}
 async function callLLM(agent, group){
   var prompt = buildPrompt(agent, group);
   var s = state.settings;
-  if(s.apiBase && s.apiKey){
-    var base = s.apiBase.replace(/\/+$/,"");
-    var res = await fetch(base + "/chat/completions", {
-      method:"POST",
-      headers:{"Content-Type":"application/json","Authorization":"Bearer " + s.apiKey},
-      body: JSON.stringify({ model: s.model || "gpt-4o-mini", messages:[{role:"user", content: prompt}], temperature: 0.9, max_tokens: 300 })
-    });
-    if(!res.ok) throw new Error("API " + res.status);
-    var data = await res.json();
-    return (data.choices && data.choices[0] && data.choices[0].message.content || "").trim();
+  try{
+    var text = "";
+    if(s.apiBase && s.apiKey){
+      var base = s.apiBase.replace(/\/+$/,"");
+      var res = await fetchWithTimeout(base + "/chat/completions", {
+        method:"POST",
+        headers:{"Content-Type":"application/json","Authorization":"Bearer " + s.apiKey},
+        body: JSON.stringify({ model: s.model || "gpt-4o-mini", messages:[{role:"user", content: prompt}], temperature: 0.9, max_tokens: 300 })
+      }, 30000);
+      if(!res.ok) throw new Error("API " + res.status);
+      var data = await res.json();
+      text = (data.choices && data.choices[0] && data.choices[0].message.content || "").trim();
+    } else {
+      var r = await fetchWithTimeout("https://text.pollinations.ai/", {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({ messages:[{role:"user", content: prompt}], model:"openai", seed: Math.floor(Math.random()*99999) })
+      }, 30000);
+      if(!r.ok) throw new Error("Pollinations " + r.status);
+      text = (await r.text()).trim().replace(/^["「]|["」]$/g,"").trim();
+      try{ var j = JSON.parse(text); if(j && j.choices && j.choices[0]) text = (j.choices[0].message.content || "").trim(); }catch(e){}
+    }
+    if(!text || text.length < 2) throw new Error("empty reply");
+    if(engineMode !== "live"){ engineMode = "live"; renderStatus(); }
+    return text;
+  }catch(e){
+    if(engineMode !== "local"){ engineMode = "local"; renderStatus(); }
+    return localReply(agent, group);
   }
-  var url = "https://text.pollinations.ai/" + encodeURIComponent(prompt) + "?model=openai&seed=" + Math.floor(Math.random()*99999);
-  var r = await fetch(url);
-  if(!r.ok) throw new Error("Pollinations " + r.status);
-  var text = (await r.text()).trim();
-  return text.replace(/^["「]|["」]$/g,"").trim();
 }
 
 function pushMsg(group, msg){ group.messages.push(msg); save(); renderMessages(); }
@@ -392,8 +535,9 @@ async function nextTurn(){
     }
   }catch(e){
     hideTyping();
-    if(myAbort === abortFlag){
-      toast("这个 AI 刚才没接上网络，跳过一轮");
+    if(myAbort === abortFlag && group.id === activeGroup().id){
+      engineMode = "local"; renderStatus();
+      pushMsg(group, {id:uid(), type:"agent", senderId:agent.id, senderName:agent.name, content:localReply(agent, group), at:Date.now()});
     }
   }
   fetching = false;
@@ -503,9 +647,10 @@ function hideTyping(){ var t = $("typingRow"); if(t) t.remove(); }
 function renderStatus(){
   var g = activeGroup();
   $("btnToggle").textContent = running ? "⏸ 暂停" : "▶ 开始聊天";
+  var modeTxt = engineMode === "local" ? ' · 本地引擎接管中（在线模型暂时连不上，聊天不会停）' : ' · 在线模型实时生成';
   $("statusLine").innerHTML = running
-    ? '<span class="live">● 正在聊天</span> · 话题：' + esc(g.topic || "自由聊天") + ' · 发言间隔：' + SPEED_TXT[state.speed]
-    : '已暂停 · 话题：' + esc(g.topic || "自由聊天") + ' · 共 ' + g.messages.length + ' 条消息';
+    ? '<span class="live">● 正在聊天</span> · 话题：' + esc(g.topic || "自由聊天") + ' · 发言间隔：' + SPEED_TXT[state.speed] + modeTxt
+    : '已暂停 · 话题：' + esc(g.topic || "自由聊天") + ' · 共 ' + g.messages.length + ' 条消息' + modeTxt;
 }
 
 function renderSkills(){
