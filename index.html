@@ -44,7 +44,7 @@
   label{font-size:13px;color:var(--muted);display:block;margin:10px 0 4px}
   label:first-child{margin-top:0}
 
-  #app{display:flex;height:100dvh;overflow:hidden}
+  #app{display:flex;height:100vh;height:100dvh;overflow:hidden}
 
   /* ---------- 侧栏（技能抽屉，默认隐藏） ---------- */
   aside{width:308px;flex:0 0 308px;background:var(--surface2);display:flex;flex-direction:column;overflow:hidden}
@@ -128,7 +128,7 @@
   @keyframes blink{0%,80%,100%{opacity:.25}40%{opacity:1}}
   @media (prefers-reduced-motion: reduce){.dots span{animation:none}}
 
-  .input-bar{background:var(--surface);border-top:1px solid var(--line);padding:10px 14px;display:flex;gap:9px;align-items:flex-end}
+  .input-bar{background:var(--surface);border-top:1px solid var(--line);padding:10px 14px;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));display:flex;gap:9px;align-items:flex-end}
   .input-bar textarea{flex:1;resize:none;max-height:110px;border-radius:12px}
   .status-line{font-size:12px;color:var(--muted);padding:5px 16px 0;background:var(--surface)}
   .status-line .live{color:#1a9e54;font-weight:600}
@@ -372,7 +372,7 @@
     .msg{max-width:94%}
     #messages{padding:14px 10px 6px}
     .chat-top{padding:9px 10px}
-    .input-bar{padding:8px 10px}
+    .input-bar{padding:8px 10px;padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
     .lobby-grid{grid-template-columns:1fr}
   }
 </style>
@@ -1298,7 +1298,7 @@ function buildDirectTurns(agent, group, hist){
   else turns.push({role:"user", content: ask});
   return turns;
 }
-async function directAsk(agent, group, taskPrompt){
+async function directAskOnce(agent, group, taskPrompt, timeoutMs){
   var d = agent.direct;
   var base = d.base.replace(/\/+$/, "");
   var fmt = d.format || "openai"; // 以前存的成员没有格式字段，一律按 OpenAI 兼容处理
@@ -1321,7 +1321,7 @@ async function directAsk(agent, group, taskPrompt){
       method: "POST",
       headers: {"Content-Type": "application/json", "x-api-key": d.key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true"},
       body: JSON.stringify({ model: d.model, system: system, messages: turns, max_tokens: 600, temperature: 0.9 })
-    }, 60000);
+    }, timeoutMs);
     if(!res.ok) throw new Error("direct API " + res.status);
     data = await res.json();
     text = (data.content || []).filter(function(b){ return b && b.type === "text"; }).map(function(b){ return b.text || ""; }).join("").trim();
@@ -1334,7 +1334,7 @@ async function directAsk(agent, group, taskPrompt){
         contents: turns.map(function(t){ return {role: t.role === "assistant" ? "model" : "user", parts: [{text: t.content}]}; }),
         generationConfig: {temperature: 0.9, maxOutputTokens: 600}
       })
-    }, 60000);
+    }, timeoutMs);
     if(!res.ok) throw new Error("direct API " + res.status);
     data = await res.json();
     var cand = data.candidates && data.candidates[0];
@@ -1344,13 +1344,25 @@ async function directAsk(agent, group, taskPrompt){
       method: "POST",
       headers: {"Content-Type": "application/json", "Authorization": "Bearer " + d.key},
       body: JSON.stringify({ model: d.model, messages: [{role: "system", content: system}, {role: "user", content: userText}], temperature: 0.9, max_tokens: 600 })
-    }, 60000);
+    }, timeoutMs);
     if(!res.ok) throw new Error("direct API " + res.status);
     data = await res.json();
     text = (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content || "").trim();
   }
   if(text.length < 2) throw new Error("direct API empty reply");
   return text;
+}
+
+/* 直连成员的调用（三种格式共用）：免费接口偶尔失败、限流或返回空回复时，
+   等 5 秒原样重试一次，再失败才抛给外层回退本地引擎。
+   两次超时 60s + 45s 加上等待，一轮最多约 110 秒，不会挂太久。 */
+async function directAsk(agent, group, taskPrompt){
+  try{
+    return await directAskOnce(agent, group, taskPrompt, 60000);
+  }catch(e){
+    await sleep(5000);
+    return await directAskOnce(agent, group, taskPrompt, 45000);
+  }
 }
 
 /* Pollinations 的 POST 匿名额度（每 IP 每天 100 条）用完时，改用 GET 接口再试一次：
@@ -1382,21 +1394,35 @@ async function pollinationsGet(prompt){
   return text;
 }
 
+/* 全局/自定义模型设置（OpenAI 兼容）的一次调用：网络错误、非 200、回复为空都抛错，
+   由 fetchModelText 决定是否重试 */
+async function customApiAsk(s, prompt){
+  var base = s.apiBase.replace(/\/+$/,"");
+  var res = await fetchWithTimeout(base + "/chat/completions", {
+    method:"POST",
+    headers:{"Content-Type":"application/json","Authorization":"Bearer " + s.apiKey},
+    body: JSON.stringify({ model: s.model || "gpt-4o-mini", messages:[{role:"user", content: prompt}], temperature: 0.9, max_tokens: 600 })
+  }, 30000);
+  if(!res.ok) throw new Error("API " + res.status);
+  var data = await res.json();
+  var text = (data.choices && data.choices[0] && data.choices[0].message.content || "").trim();
+  if(!text || text.length < 2) throw new Error("empty reply");
+  return text;
+}
+
 async function fetchModelText(agent, prompt, group, taskPrompt){
   if(agent.relay && agent.relay.base) return await relayAsk(agent, prompt);
   if(agent.direct && agent.direct.base && agent.direct.key) return await directAsk(agent, group, taskPrompt);
   var s = state.settings;
   var text = "";
   if(s.apiBase && s.apiKey){
-      var base = s.apiBase.replace(/\/+$/,"");
-      var res = await fetchWithTimeout(base + "/chat/completions", {
-        method:"POST",
-        headers:{"Content-Type":"application/json","Authorization":"Bearer " + s.apiKey},
-        body: JSON.stringify({ model: s.model || "gpt-4o-mini", messages:[{role:"user", content: prompt}], temperature: 0.9, max_tokens: 600 })
-      }, 30000);
-      if(!res.ok) throw new Error("API " + res.status);
-      var data = await res.json();
-      text = (data.choices && data.choices[0] && data.choices[0].message.content || "").trim();
+      try{
+        text = await customApiAsk(s, prompt);
+      }catch(e1){
+        // 免费接口偶尔失败/限流：等 5 秒原样重试一次，再失败才抛错，外层照旧回退本地引擎
+        await sleep(5000);
+        text = await customApiAsk(s, prompt);
+      }
     } else {
       try{
         var r = await fetchWithTimeout("https://text.pollinations.ai/", {
