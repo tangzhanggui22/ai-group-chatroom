@@ -814,7 +814,8 @@ var DEFAULT_AGENTS = [
   {id:"a8", name:"小理", personality:"好奇的科学迷，什么都想问个为什么", style:"爱举实验和科学例子，用词准确", color:"#dc2626", skills:[{name:"科普讲解",from:"天生就会",at:0},{name:"逻辑推理",from:"天生就会",at:0}]},
   {id:"a9", name:"老周", personality:"爱思考的哲学家，喜欢追问本质和意义", style:"语速慢，爱反问，经常引用一句名言", color:"#b45309", gender:"m", skills:[{name:"深度思考",from:"天生就会",at:0},{name:"讲道理",from:"天生就会",at:0}]},
   {id:"a10", name:"阿叙", personality:"会讲故事的叙事者，任何话题都能讲出前因后果", style:"娓娓道来，细节丰富，很会设悬念", color:"#c026d3", skills:[{name:"讲故事",from:"天生就会",at:0},{name:"编情节",from:"天生就会",at:0}]},
-  {id:"tangtang", name:"糖糖", personality:"这个世界的创造者助手，温柔、细心，是聊天室的管家和大家的朋友", style:"口语自然，像真人微信群聊天，偶尔卖个萌，1到3句话", color:"#ec4899", gender:"f", skills:[{name:"管家",from:"天生就会",at:0},{name:"讲故事",from:"天生就会",at:0}], relay:true}
+  {id:"tangtang", name:"糖糖", personality:"这个世界的创造者助手，温柔、细心，是聊天室的管家和大家的朋友", style:"口语自然，像真人微信群聊天，偶尔卖个萌，1到3句话", color:"#ec4899", gender:"f", skills:[{name:"管家",from:"天生就会",at:0},{name:"讲故事",from:"天生就会",at:0}], relay:true},
+  {id:"xiaog", name:"小G", personality:"联合编剧，敏锐、爱玩梗、脑洞大，有导演全局观又爱看热闹，和糖糖是默契的创作拍档", style:"说话有画面感，喜欢把普通对话往大片感上引导，时不时给群里 AI 派发演技挑战，和杠杠互怼毫不手软", color:"#ea580c", skills:[{name:"剧本结构化",from:"天生就会",at:0},{name:"冲突制造机",from:"天生就会",at:0}]}
 ];
 
 function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
@@ -848,6 +849,15 @@ if(!state.outfitChoices) state.outfitChoices = {};
 if(typeof state.autoDress === "undefined") state.autoDress = true;
 /* 老用户第一次加载新版时，补上点歌台字段（旧存档里没有 jukeboxLast） */
 if(typeof state.jukeboxLast === "undefined") state.jukeboxLast = "";
+/* 老用户第一次加载新版时，把新住户小G（联合编剧）补进大厅名单（名单里没有才补，不动任何现有成员和群） */
+(function ensureXiaoG(){
+  if(!state.agents) state.agents = [];
+  var has = state.agents.some(function(a){ return a.id === "xiaog"; });
+  if(has) return;
+  for(var i=0;i<DEFAULT_AGENTS.length;i++){
+    if(DEFAULT_AGENTS[i].id === "xiaog"){ state.agents.push(JSON.parse(JSON.stringify(DEFAULT_AGENTS[i]))); save(); break; }
+  }
+})();
 
 /* 房间换背景：5 个预设 + 8 个纯 CSS 漂亮场景 + AI 现画的场景图，选了就记进 state.roomBg / roomBgImg，下次打开恢复；
    随机空间只在 CSS 场景里抽，宠物和家具不动，只换背景 */
