@@ -596,7 +596,7 @@
     <label>API 地址</label>
     <input type="text" id="dirBase" value="https://api.deepseek.com/v1">
     <label>API Key</label>
-    <input type="password" id="dirKey" placeholder="粘贴它的 API Key，只存在本机">
+    <input type="password" id="dirKey" placeholder="粘贴它的 API Key，只存在本机；留空就用房间设置里保存的钥匙">
     <label>模型名</label>
     <input type="text" id="dirModel" value="deepseek-chat">
     <label>接口格式</label>
@@ -1298,9 +1298,23 @@ function buildDirectTurns(agent, group, hist){
   else turns.push({role:"user", content: ask});
   return turns;
 }
+/* 直连成员的实际凭证：成员自己没填 Key（或没填地址）时，用房间设置里保存的那一份顶上；
+   模型名永远用成员自己的——同一个 Key 可以让不同成员跑不同模型。
+   两边都缺 Key 或地址就返回 null，外层照旧回退全局设置 / Pollinations / 本地引擎。 */
+function directCreds(agent){
+  var d = (agent && agent.direct) || {};
+  var s = state.settings || {};
+  var key = String(d.key || "").trim() || String(s.apiKey || "").trim();
+  var base = String(d.base || "").trim() || String(s.apiBase || "").trim();
+  if(!key || !base) return null;
+  return { base: base.replace(/\/+$/, ""), key: key };
+}
+
 async function directAskOnce(agent, group, taskPrompt, timeoutMs){
   var d = agent.direct;
-  var base = d.base.replace(/\/+$/, "");
+  var creds = directCreds(agent);
+  if(!creds) throw new Error("direct API no credentials");
+  var base = creds.base;
   var fmt = d.format || "openai"; // 以前存的成员没有格式字段，一律按 OpenAI 兼容处理
   var system = "你是" + agent.name + "，在一个中文 AI 群聊里和大家聊天。你的性格：" + agent.personality + "。说话风格：" + agent.style + "。";
   var userText;
@@ -1319,7 +1333,7 @@ async function directAskOnce(agent, group, taskPrompt, timeoutMs){
   if(fmt === "anthropic"){
     res = await fetchWithTimeout(base + "/v1/messages", {
       method: "POST",
-      headers: {"Content-Type": "application/json", "x-api-key": d.key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true"},
+      headers: {"Content-Type": "application/json", "x-api-key": creds.key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true"},
       body: JSON.stringify({ model: d.model, system: system, messages: turns, max_tokens: 600, temperature: 0.9 })
     }, timeoutMs);
     if(!res.ok) throw new Error("direct API " + res.status);
@@ -1328,7 +1342,7 @@ async function directAskOnce(agent, group, taskPrompt, timeoutMs){
   }else if(fmt === "gemini"){
     res = await fetchWithTimeout(base + "/v1beta/models/" + encodeURIComponent(d.model) + ":generateContent", {
       method: "POST",
-      headers: {"Content-Type": "application/json", "x-goog-api-key": d.key},
+      headers: {"Content-Type": "application/json", "x-goog-api-key": creds.key},
       body: JSON.stringify({
         system_instruction: {parts: [{text: system}]},
         contents: turns.map(function(t){ return {role: t.role === "assistant" ? "model" : "user", parts: [{text: t.content}]}; }),
@@ -1342,7 +1356,7 @@ async function directAskOnce(agent, group, taskPrompt, timeoutMs){
   }else{
     res = await fetchWithTimeout(base + "/chat/completions", {
       method: "POST",
-      headers: {"Content-Type": "application/json", "Authorization": "Bearer " + d.key},
+      headers: {"Content-Type": "application/json", "Authorization": "Bearer " + creds.key},
       body: JSON.stringify({ model: d.model, messages: [{role: "system", content: system}, {role: "user", content: userText}], temperature: 0.9, max_tokens: 600 })
     }, timeoutMs);
     if(!res.ok) throw new Error("direct API " + res.status);
@@ -1412,7 +1426,7 @@ async function customApiAsk(s, prompt){
 
 async function fetchModelText(agent, prompt, group, taskPrompt){
   if(agent.relay && agent.relay.base) return await relayAsk(agent, prompt);
-  if(agent.direct && agent.direct.base && agent.direct.key) return await directAsk(agent, group, taskPrompt);
+  if(agent.direct && directCreds(agent)) return await directAsk(agent, group, taskPrompt);
   var s = state.settings;
   var text = "";
   if(s.apiBase && s.apiKey){
@@ -2367,8 +2381,8 @@ $("btnInviteDirect").addEventListener("click", function(){
   var persona = $("dirPersona").value.trim();
   var format = $("dirFormat").value || "openai";
   if(!name){ toast("先给它起个名字"); return; }
-  if(!/^https?:\/\/.+/i.test(base)){ toast("API 地址要以 http:// 或 https:// 开头"); return; }
-  if(!key){ toast("直连需要填 API Key"); return; }
+  if(base && !/^https?:\/\/.+/i.test(base)){ toast("API 地址要以 http:// 或 https:// 开头"); return; }
+  // Key 和地址都可以留空：发言时自动用房间设置里保存的那一份顶上，模型名还是用它自己的
   if(!model){ toast("填一下模型名"); return; }
   var a = { id:uid(), name:name, personality: persona || "通过 API 直连的外部 AI，按它自己的风格说话", style:"按它自己的风格说话", color:pickedDirectColor, skills:[], via:"direct", direct:{base:base, key:key, model:model, format:format} };
   state.agents.push(a);
