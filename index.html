@@ -1286,6 +1286,35 @@ async function directAsk(agent, group, taskPrompt){
   return text;
 }
 
+/* Pollinations 的 POST 匿名额度（每 IP 每天 100 条）用完时，改用 GET 接口再试一次：
+   GET 是另一份额度。把现成的整段提示词（人设说明在前、聊天记录是「名字：内容」逐行排列，
+   和 POST 发的是同一份）压到约 6000 字以内——太长就从聊天记录里删最旧的几行，
+   人设说明和结尾的发言要求保留——URL 编码后直接拼在域名后面请求。 */
+async function pollinationsGet(prompt){
+  var p = String(prompt || "");
+  if(p.length > 6000){
+    var marker = "最近的聊天记录：\n";
+    var tailMarker = "\n\n现在轮到你发言";
+    var hi = p.indexOf(marker), ti = p.indexOf(tailMarker);
+    if(hi >= 0 && ti > hi + marker.length){
+      var head = p.slice(0, hi + marker.length);
+      var tail = p.slice(ti);
+      var lines = p.slice(hi + marker.length, ti).split("\n");
+      while(lines.length > 1 && (head + lines.join("\n") + tail).length > 6000) lines.shift();
+      p = head + lines.join("\n") + tail;
+      if(p.length > 6000) p = p.slice(0, 6000);
+    } else {
+      p = p.slice(0, 6000);
+    }
+  }
+  var r = await fetchWithTimeout("https://text.pollinations.ai/" + encodeURIComponent(p), {}, 30000);
+  if(!r.ok) throw new Error("Pollinations GET " + r.status);
+  var text = (await r.text()).trim().replace(/^["「]|["」]$/g,"").trim();
+  try{ var j = JSON.parse(text); if(j && j.choices && j.choices[0]) text = (j.choices[0].message.content || "").trim(); }catch(e){}
+  if(!text || text.indexOf("Free limit reached") === 0) throw new Error("Pollinations GET limited");
+  return text;
+}
+
 async function fetchModelText(agent, prompt, group, taskPrompt){
   if(agent.relay && agent.relay.base) return await relayAsk(agent, prompt);
   if(agent.direct && agent.direct.base && agent.direct.key) return await directAsk(agent, group, taskPrompt);
@@ -1302,14 +1331,20 @@ async function fetchModelText(agent, prompt, group, taskPrompt){
       var data = await res.json();
       text = (data.choices && data.choices[0] && data.choices[0].message.content || "").trim();
     } else {
-      var r = await fetchWithTimeout("https://text.pollinations.ai/", {
-        method:"POST",
-        headers:{"Content-Type":"application/json"},
-        body: JSON.stringify({ messages:[{role:"user", content: prompt}], model:"openai", seed: Math.floor(Math.random()*99999) })
-      }, 30000);
-      if(!r.ok) throw new Error("Pollinations " + r.status);
-      text = (await r.text()).trim().replace(/^["「]|["」]$/g,"").trim();
-      try{ var j = JSON.parse(text); if(j && j.choices && j.choices[0]) text = (j.choices[0].message.content || "").trim(); }catch(e){}
+      try{
+        var r = await fetchWithTimeout("https://text.pollinations.ai/", {
+          method:"POST",
+          headers:{"Content-Type":"application/json"},
+          body: JSON.stringify({ messages:[{role:"user", content: prompt}], model:"openai", seed: Math.floor(Math.random()*99999) })
+        }, 30000);
+        if(!r.ok) throw new Error("Pollinations " + r.status);
+        text = (await r.text()).trim().replace(/^["「]|["」]$/g,"").trim();
+        try{ var j = JSON.parse(text); if(j && j.choices && j.choices[0]) text = (j.choices[0].message.content || "").trim(); }catch(e){}
+        if(text.indexOf("Free limit reached") === 0) throw new Error("Pollinations limited");
+      }catch(postErr){
+        // POST 失败或匿名额度用完：换 GET 接口再试一次（另一份额度）；再失败就抛错，外层照旧回退本地引擎
+        text = await pollinationsGet(prompt);
+      }
     }
   if(!text || text.length < 2) throw new Error("empty reply");
   return text;
