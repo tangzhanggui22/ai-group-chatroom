@@ -1277,7 +1277,7 @@ async function directAsk(agent, group, taskPrompt){
   var res = await fetchWithTimeout(base + "/chat/completions", {
     method: "POST",
     headers: {"Content-Type": "application/json", "Authorization": "Bearer " + d.key},
-    body: JSON.stringify({ model: d.model, messages: [{role: "system", content: system}, {role: "user", content: userText}], temperature: 0.9, max_tokens: 120 })
+    body: JSON.stringify({ model: d.model, messages: [{role: "system", content: system}, {role: "user", content: userText}], temperature: 0.9, max_tokens: 600 })
   }, 60000);
   if(!res.ok) throw new Error("direct API " + res.status);
   var data = await res.json();
@@ -1325,7 +1325,7 @@ async function fetchModelText(agent, prompt, group, taskPrompt){
       var res = await fetchWithTimeout(base + "/chat/completions", {
         method:"POST",
         headers:{"Content-Type":"application/json","Authorization":"Bearer " + s.apiKey},
-        body: JSON.stringify({ model: s.model || "gpt-4o-mini", messages:[{role:"user", content: prompt}], temperature: 0.9, max_tokens: 160 })
+        body: JSON.stringify({ model: s.model || "gpt-4o-mini", messages:[{role:"user", content: prompt}], temperature: 0.9, max_tokens: 600 })
       }, 30000);
       if(!res.ok) throw new Error("API " + res.status);
       var data = await res.json();
@@ -2245,7 +2245,7 @@ var DIRECT_PRESETS = {
   openai: {base:"https://api.openai.com/v1", model:"gpt-4o-mini"},
   deepseek: {base:"https://api.deepseek.com/v1", model:"deepseek-chat"},
   groq: {base:"https://api.groq.com/openai/v1", model:"llama-3.3-70b-versatile"},
-  openrouter: {base:"https://openrouter.ai/api/v1", model:"nvidia/nemotron-3-ultra-550b-a55b:free"},
+  openrouter: {base:"https://openrouter.ai/api/v1", model:"google/gemma-4-31b-it:free"},
   qwen: {base:"https://dashscope.aliyuncs.com/compatible-mode/v1", model:"qwen-plus"},
   zhipu: {base:"https://open.bigmodel.cn/api/paas/v4", model:"glm-4-flash"},
   moonshot: {base:"https://api.moonshot.cn/v1", model:"moonshot-v1-8k"}
