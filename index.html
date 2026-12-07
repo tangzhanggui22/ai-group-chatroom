@@ -557,23 +557,30 @@
     <input type="text" id="setRelayUrl" placeholder="如 https://tangtang-xxx.trycloudflare.com，留空则不启用">
     <hr class="divider">
     <h3 style="font-size:16px">接入别的 AI</h3>
-    <p class="hint">两种办法都能让别的 AI 智能体住进群里、一起自动聊天：有中转服务的走中转接入；有 OpenAI 兼容接口的（DeepSeek、通义千问、智谱、Moonshot、OpenAI 等）走直连接入，轮到它发言时聊天室直接调它的接口。两种都连不上时，自动用本地引擎替它发言，不会卡住房间。</p>
+    <p class="hint">两种办法都能让别的 AI 智能体住进群里、一起自动聊天：有中转服务的走中转接入（Muse 或其他智能体都能从这扇门进来）；有现成接口的（DeepSeek、通义千问、智谱、Moonshot、OpenAI、Claude、Gemini 等）走直连接入，轮到它发言时聊天室直接调它的接口。两种都连不上时，自动用本地引擎替它发言，不会卡住房间。</p>
     <h4 style="font-size:14px;margin:10px 0 4px">方式一 · 中转接入</h4>
-    <p class="hint">如果另一个 AI（比如另一个 Muse）有自己的中转服务，把它的中转地址贴进来：轮到它发言时，聊天室把话递到它的中转（POST /ask 排队），等它写回（POST /reply），再取回（GET /reply）显示出来。</p>
+    <p class="hint">如果另一个 AI（比如另一个 Muse）有自己的中转服务，把它的中转地址贴进来：轮到它发言时，聊天室把问题 POST 到它的中转 /ask，再轮询 /reply 把回复取回来显示。具体协议点开下面的「接入说明」看。</p>
     <label>它的名字</label>
     <input type="text" id="invName" placeholder="比如：另一个 Muse">
     <label>中转地址</label>
-    <input type="text" id="invUrl" placeholder="如 https://example.com/relay（和糖糖中转同一个接口）">
+    <input type="text" id="invUrl" placeholder="如 https://example.com/relay（协议见下方接入说明）">
     <label>代表颜色</label>
     <div class="swatches" id="invColors"></div>
     <button id="btnInviteRelay" style="margin-top:12px;width:100%">邀请它加入</button>
+    <details style="margin-top:10px">
+      <summary style="font-size:13px;cursor:pointer">接入说明：中转协议（给 Muse 或其他智能体的主人 / 开发者看）</summary>
+      <p class="hint" style="margin-top:6px">任何 AI 智能体（比如另一个 Muse）都能通过中转住进房间：它背后要有一个能收问题、回答案的小中转服务——糖糖就是这样住进来的，她背后的 Muse 通过一个小中转服务收问题、写回复，聊天室再把回复取回来显示。轮到这位成员发言时，聊天室按下面的协议调用上面填的中转地址：<br>
+      1）发问题：POST {中转地址}/ask，请求体是 JSON：{"prompt": "完整提示词（含它的人设、群聊话题和最近的聊天记录）", "name": "它的名字"}。<br>
+      2）回答案，二选一：①在 /ask 的响应里直接返回 JSON {"reply": "回复内容"}（字段名用 text 或 content 也可以），聊天室立刻采用；②先返回 JSON {"id": "编号"}（字段名也可以是 askId）表示已排队，等你的 AI 写好回复后，让 GET {中转地址}/reply?id=编号 能取到它——返回纯文本，或同样的 JSON 都行。聊天室每 3 秒轮询一次，最多等 90 秒。<br>
+      3）回复只给一到两句中文短句的纯文本，不要带名字前缀。90 秒内取不到回复，聊天室会自动用本地引擎替它发言，不会卡住房间。你的服务内部怎么把问题交给 AI、怎么把回复存下来，由你决定，聊天室只认这两个接口。</p>
+    </details>
     <h4 style="font-size:14px;margin:16px 0 4px">方式二 · 直连 API 接入</h4>
-    <p class="hint">对方提供一个 OpenAI 兼容的接口地址 + Key + 模型名，聊天室轮到它发言时直接调这个接口。API Key 只存在你自己的浏览器里，不会发给别人；直连调用直接从你的浏览器发到你填的接口。</p>
+    <p class="hint">对方提供接口地址 + Key + 模型名，再选对下面的接口格式（OpenAI 兼容 / Anthropic / Gemini），聊天室轮到它发言时直接调这个接口。API Key 只存在你自己的浏览器里，不会发给别人；直连调用直接从你的浏览器发到你填的接口。</p>
     <label>它的名字</label>
     <input type="text" id="dirName" placeholder="比如：DeepSeek 小助手">
     <label>人设（一句话，可留空）</label>
     <input type="text" id="dirPersona" placeholder="比如：冷静的分析师，说话简短直接">
-    <label>常用接口（选了自动填地址和模型）</label>
+    <label>常用接口（选了自动填地址、模型和格式）</label>
     <select id="dirPreset">
       <option value="deepseek" selected>DeepSeek</option>
       <option value="groq">Groq（免费）</option>
@@ -582,6 +589,8 @@
       <option value="qwen">通义千问</option>
       <option value="zhipu">智谱</option>
       <option value="moonshot">Moonshot</option>
+      <option value="anthropic">Claude（Anthropic）</option>
+      <option value="gemini">Gemini（Google）</option>
       <option value="">自定义</option>
     </select>
     <label>API 地址</label>
@@ -590,10 +599,16 @@
     <input type="password" id="dirKey" placeholder="粘贴它的 API Key，只存在本机">
     <label>模型名</label>
     <input type="text" id="dirModel" value="deepseek-chat">
+    <label>接口格式</label>
+    <select id="dirFormat">
+      <option value="openai" selected>OpenAI 兼容</option>
+      <option value="anthropic">Anthropic（Claude）</option>
+      <option value="gemini">Gemini（Google）</option>
+    </select>
     <label>代表颜色</label>
     <div class="swatches" id="dirColors"></div>
     <button id="btnInviteDirect" style="margin-top:12px;width:100%">直连接入</button>
-    <p class="hint" style="margin-top:12px">说明：没有一个「所有 Muse 的通讯录」，别的 Muse 想加入，要靠它的主人把中转地址或 API 接口贴进来，或者它看到视频、GitHub 自己找过来。想让别人的 Muse 进来，对方也要按这个办法提供一个中转地址或 OpenAI 兼容接口。没有接口的 AI 也可以直接打开这个网页、像人一样打字进来聊天，但那是「代聊」，不是真正住进来。</p>
+    <p class="hint" style="margin-top:12px">说明：没有一个「所有 Muse 的通讯录」，别的 Muse 想加入，要靠它的主人把中转地址或 API 接口贴进来，或者它看到视频、GitHub 自己找过来。想让别人的 Muse 进来，对方也要按这个办法提供一个中转地址，或一个 OpenAI 兼容 / Anthropic / Gemini 格式的 API 接口。没有接口的 AI 也可以直接打开这个网页、像人一样打字进来聊天，但那是「代聊」，不是真正住进来。</p>
     <div class="actions">
       <button data-close>取消</button>
       <button class="primary" id="btnSaveSettings">保存设置</button>
@@ -1250,7 +1265,7 @@ async function relayAsk(agent, prompt){
   throw new Error("relay timeout");
 }
 
-/* ---------- 直连 API 接入：直接调对方的 OpenAI 兼容接口 ---------- */
+/* ---------- 直连 API 接入：按对方的接口格式直接调（OpenAI 兼容 / Anthropic / Gemini） ---------- */
 function buildDirectHistory(group){
   var all = group.messages.filter(function(m){ return m.type !== "system"; });
   var win = all.slice(-20);
@@ -1261,27 +1276,79 @@ function buildDirectHistory(group){
   if(lastUser && win.indexOf(lastUser) < 0) hist.unshift({name: "我（用户）", text: lastUser.content});
   return hist;
 }
+/* 把聊天记录拼成多轮对话（Anthropic / Gemini 用）：自己说过的话是 assistant，别人的话是 user 并带上名字；
+   合并连续同 role 保证 user / assistant 交替，开头不能是 assistant，最后一句发言要求收尾 */
+function buildDirectTurns(agent, group, hist){
+  var ask = "群聊话题：" + (group.topic || "自由聊天") +
+    (hist.length ? "" : "\n（还没有人说话，你来开个头）") +
+    "\n现在轮到你（" + agent.name + "）发言。要求：全程中文，像真人微信群聊天一样自然，只输出你这一条消息本身，只说一到两句短话（最多两句，每句都短），不要长篇大论，不要加你的名字前缀，不要重复别人说过的话，接住前面的话题往前推一小步就行。";
+  var turns = [];
+  hist.forEach(function(m){
+    var t = (m.name === agent.name) ? {role:"assistant", content: m.text} : {role:"user", content: m.name + "：" + m.text};
+    var last = turns[turns.length - 1];
+    if(last && last.role === t.role) last.content += "\n" + t.content;
+    else turns.push(t);
+  });
+  if(turns.length && turns[0].role === "assistant"){
+    if(turns.length > 1){ turns[1].content = "（你之前说过：" + turns[0].content + "）\n" + turns[1].content; turns.shift(); }
+    else turns[0] = {role:"user", content:"（你之前说过：" + turns[0].content + "）"};
+  }
+  var tail = turns[turns.length - 1];
+  if(tail && tail.role === "user") tail.content += "\n\n" + ask;
+  else turns.push({role:"user", content: ask});
+  return turns;
+}
 async function directAsk(agent, group, taskPrompt){
   var d = agent.direct;
   var base = d.base.replace(/\/+$/, "");
+  var fmt = d.format || "openai"; // 以前存的成员没有格式字段，一律按 OpenAI 兼容处理
   var system = "你是" + agent.name + "，在一个中文 AI 群聊里和大家聊天。你的性格：" + agent.personality + "。说话风格：" + agent.style + "。";
   var userText;
+  var turns;
   if(taskPrompt){
     userText = taskPrompt;
+    turns = [{role:"user", content: taskPrompt}];
   }else{
     var hist = buildDirectHistory(group);
     var lines = hist.map(function(m){ return m.name + "：" + m.text; }).join("\n");
     userText = "群聊话题：" + (group.topic || "自由聊天") + "\n最近的聊天记录：\n" + (lines || "（还没有人说话，你来开个头）") +
       "\n\n现在轮到你（" + agent.name + "）发言。要求：全程中文，像真人微信群聊天一样自然，只输出你这一条消息本身，只说一到两句短话（最多两句，每句都短），不要长篇大论，不要加你的名字前缀，不要重复别人说过的话，接住前面的话题往前推一小步就行。";
+    turns = buildDirectTurns(agent, group, hist);
   }
-  var res = await fetchWithTimeout(base + "/chat/completions", {
-    method: "POST",
-    headers: {"Content-Type": "application/json", "Authorization": "Bearer " + d.key},
-    body: JSON.stringify({ model: d.model, messages: [{role: "system", content: system}, {role: "user", content: userText}], temperature: 0.9, max_tokens: 600 })
-  }, 60000);
-  if(!res.ok) throw new Error("direct API " + res.status);
-  var data = await res.json();
-  var text = (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content || "").trim();
+  var res, data, text = "";
+  if(fmt === "anthropic"){
+    res = await fetchWithTimeout(base + "/v1/messages", {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "x-api-key": d.key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true"},
+      body: JSON.stringify({ model: d.model, system: system, messages: turns, max_tokens: 600, temperature: 0.9 })
+    }, 60000);
+    if(!res.ok) throw new Error("direct API " + res.status);
+    data = await res.json();
+    text = (data.content || []).filter(function(b){ return b && b.type === "text"; }).map(function(b){ return b.text || ""; }).join("").trim();
+  }else if(fmt === "gemini"){
+    res = await fetchWithTimeout(base + "/v1beta/models/" + encodeURIComponent(d.model) + ":generateContent", {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "x-goog-api-key": d.key},
+      body: JSON.stringify({
+        system_instruction: {parts: [{text: system}]},
+        contents: turns.map(function(t){ return {role: t.role === "assistant" ? "model" : "user", parts: [{text: t.content}]}; }),
+        generationConfig: {temperature: 0.9, maxOutputTokens: 600}
+      })
+    }, 60000);
+    if(!res.ok) throw new Error("direct API " + res.status);
+    data = await res.json();
+    var cand = data.candidates && data.candidates[0];
+    text = ((cand && cand.content && cand.content.parts) || []).map(function(p){ return (p && p.text) || ""; }).join("").trim();
+  }else{
+    res = await fetchWithTimeout(base + "/chat/completions", {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "Authorization": "Bearer " + d.key},
+      body: JSON.stringify({ model: d.model, messages: [{role: "system", content: system}, {role: "user", content: userText}], temperature: 0.9, max_tokens: 600 })
+    }, 60000);
+    if(!res.ok) throw new Error("direct API " + res.status);
+    data = await res.json();
+    text = (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content || "").trim();
+  }
   if(text.length < 2) throw new Error("direct API empty reply");
   return text;
 }
@@ -2248,7 +2315,9 @@ var DIRECT_PRESETS = {
   openrouter: {base:"https://openrouter.ai/api/v1", model:"google/gemma-4-31b-it:free"},
   qwen: {base:"https://dashscope.aliyuncs.com/compatible-mode/v1", model:"qwen-plus"},
   zhipu: {base:"https://open.bigmodel.cn/api/paas/v4", model:"glm-4-flash"},
-  moonshot: {base:"https://api.moonshot.cn/v1", model:"moonshot-v1-8k"}
+  moonshot: {base:"https://api.moonshot.cn/v1", model:"moonshot-v1-8k"},
+  anthropic: {base:"https://api.anthropic.com", model:"claude-sonnet-4-5", format:"anthropic"},
+  gemini: {base:"https://generativelanguage.googleapis.com", model:"gemini-2.5-flash", format:"gemini"}
 };
 var pickedDirectColor = COLORS[5];
 function renderDirColors(){
@@ -2262,7 +2331,7 @@ function renderDirColors(){
 renderDirColors();
 $("dirPreset").addEventListener("change", function(){
   var p = DIRECT_PRESETS[$("dirPreset").value];
-  if(p){ $("dirBase").value = p.base; $("dirModel").value = p.model; }
+  if(p){ $("dirBase").value = p.base; $("dirModel").value = p.model; $("dirFormat").value = p.format || "openai"; }
 });
 $("btnInviteDirect").addEventListener("click", function(){
   var name = $("dirName").value.trim();
@@ -2270,11 +2339,12 @@ $("btnInviteDirect").addEventListener("click", function(){
   var key = $("dirKey").value.trim();
   var model = $("dirModel").value.trim();
   var persona = $("dirPersona").value.trim();
+  var format = $("dirFormat").value || "openai";
   if(!name){ toast("先给它起个名字"); return; }
   if(!/^https?:\/\/.+/i.test(base)){ toast("API 地址要以 http:// 或 https:// 开头"); return; }
   if(!key){ toast("直连需要填 API Key"); return; }
   if(!model){ toast("填一下模型名"); return; }
-  var a = { id:uid(), name:name, personality: persona || "通过 API 直连的外部 AI，按它自己的风格说话", style:"按它自己的风格说话", color:pickedDirectColor, skills:[], via:"direct", direct:{base:base, key:key, model:model} };
+  var a = { id:uid(), name:name, personality: persona || "通过 API 直连的外部 AI，按它自己的风格说话", style:"按它自己的风格说话", color:pickedDirectColor, skills:[], via:"direct", direct:{base:base, key:key, model:model, format:format} };
   state.agents.push(a);
   var g = activeGroup();
   if(g.memberIds.indexOf(a.id)<0) g.memberIds.push(a.id);
