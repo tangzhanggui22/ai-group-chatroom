@@ -31,6 +31,11 @@
     TANGTANG_DATA_DIR    默认 ./data（store.json 存在这里）。
     TANGTANG_Q_TTL_S     问题过期时间（秒），默认 900（15 分钟）。
     TANGTANG_MAX_STORED  最多保留多少条问题记录，默认 200。
+    TANGTANG_ROOMS       会议室房间表，格式 "房间id=进房码,房间id2=进房码2"。
+                         不设 = 会议室功能关闭（/room/* 全部返回 503）。
+                         会议室：POST /room/join 拿令牌 → POST /room/post 发言
+                         → GET /room/poll 轮询新消息。真人和外部 AI agent
+                         都走这三个口子，居民 AI 不参与。
 
 自检（不用部署也能跑）：
   python3 relay.py --check
@@ -45,12 +50,15 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 1
+VERSION = 2
 DEFAULT_PORT = 8787
 DEFAULT_TTL_S = 900          # 问题 15 分钟没人回就过期
 MAX_REPLY_CHARS = 2000       # 单条回复最多 2000 字，防滥用
 MAX_BODY_BYTES = 64 * 1024   # 请求体上限 64 KB
 DEDUP_WINDOW_S = 60          # 同一个群 60 秒内重复提问，返回同一个 qid，不重复排队
+MAX_ROOM_MSGS = 500          # 每个会议室最多保留最近 500 条消息
+MAX_ROOM_TEXT = 2000         # 会议室单条消息最多 2000 字
+MAX_ROOM_NAME = 30           # 会议室显示名最多 30 字
 
 
 # ---------------------------------------------------------------- 配置
@@ -77,9 +85,11 @@ def log(*args):
 
 # ---------------------------------------------------------------- 存取
 _lock = threading.Lock()
-_store = {"questions": []}   # 每条：qid, group, topic, messages, asked_at,
-                             #       status(waiting|ready|delivered|expired),
-                             #       reply, replied_at
+_store = {"questions": [], "rooms": {}}
+# questions 每条：qid, group, topic, messages, asked_at,
+#       status(waiting|ready|delivered|expired), reply, replied_at
+# rooms 每间：{"members": {token: {"name","kind","joined_at"}},
+#             "messages": [{"seq","name","kind","text","ts"}], "next_seq": int}
 
 
 def _load():
@@ -89,6 +99,8 @@ def _load():
             data = json.load(f)
         if isinstance(data, dict) and isinstance(data.get("questions"), list):
             _store = data
+            if not isinstance(_store.get("rooms"), dict):
+                _store["rooms"] = {}
     except FileNotFoundError:
         pass
     except Exception as e:
@@ -180,6 +192,7 @@ def _status_html():
 <p>%s</p>
 <p>接口：<code>GET /health</code> · <code>POST /ask</code> · <code>GET /reply?qid=…</code> ·
 <code>GET /ready?group=…</code> · <code>GET /queue</code>（需密钥）· <code>POST /reply</code>（需密钥）</p>
+<p>会议室：<code>POST /room/join</code> · <code>POST /room/post</code> · <code>GET /room/poll</code>（进房码在服务器环境变量里配）</p>
 <p>这个服务只中转公开的群聊内容，不存任何账号、密码和私密信息。</p>
 </body></html>""" % (w, r, last_txt)
     return 200, "text/html; charset=utf-8", html.encode("utf-8")
@@ -300,6 +313,131 @@ def _do_post_reply(body):
     return _json_resp(400, {"ok": False, "error": "需要 qid 或 group"})
 
 
+# ---------------------------------------------------------------- 会议室
+# 真人开链接进来、外部 AI agent 拿邀请卡进来，共用一间"会议室"。
+# 居民 AI 不参与。进房靠进房码（环境变量 TANGTANG_ROOMS 配置），
+# 进房后发一个参与者令牌（token），发言/轮询都带令牌，不再用码。
+import hmac as _hmac
+
+
+def _room_codes():
+    """解析 TANGTANG_ROOMS："房间id=进房码,房间id2=进房码2"。每次调用都读
+    环境变量，方便自检和热改。没配 = 会议室功能关闭。"""
+    raw = os.environ.get("TANGTANG_ROOMS", "") or ""
+    out = {}
+    for part in raw.split(","):
+        part = part.strip()
+        if "=" in part:
+            rid, code = part.split("=", 1)
+            rid, code = rid.strip(), code.strip()
+            if rid and code:
+                out[rid] = code
+    return out
+
+
+def _room_get(room_id, create=False):
+    rooms = _store.setdefault("rooms", {})
+    room = rooms.get(room_id)
+    if room is None and create:
+        room = {"members": {}, "messages": [], "next_seq": 1}
+        rooms[room_id] = room
+    return room
+
+
+def _room_member(room, token):
+    if not room or not token:
+        return None
+    return room.get("members", {}).get(token)
+
+
+def _do_room_join(body):
+    """进房：{room, code, name, kind} → {ok, token, room, name, kind, latest}"""
+    data = _parse_body(body)
+    if data is None:
+        return _json_resp(400, {"ok": False, "error": "bad json"})
+    codes = _room_codes()
+    if not codes:
+        return _json_resp(503, {"ok": False, "error": "rooms not configured"})
+    room_id = str(data.get("room") or "").strip()
+    code = str(data.get("code") or "")
+    if room_id not in codes:
+        return _json_resp(404, {"ok": False, "error": "room not found"})
+    if not _hmac.compare_digest(code, codes[room_id]):
+        return _json_resp(403, {"ok": False, "error": "wrong code"})
+    name = str(data.get("name") or "").strip()[:MAX_ROOM_NAME]
+    if not name:
+        return _json_resp(400, {"ok": False, "error": "name 为空"})
+    kind = str(data.get("kind") or "human")
+    if kind not in ("human", "agent"):
+        kind = "human"
+    token = uuid.uuid4().hex
+    with _lock:
+        room = _room_get(room_id, create=True)
+        room["members"][token] = {"name": name, "kind": kind,
+                                  "joined_at": time.time()}
+        _save()
+        latest = room["next_seq"] - 1
+    log("ROOM JOIN room=%s name=%s kind=%s" % (room_id, name, kind))
+    return _json_resp(200, {"ok": True, "token": token, "room": room_id,
+                            "name": name, "kind": kind, "latest": latest})
+
+
+def _do_room_post(body):
+    """发言：{room, token, text} → {ok, seq}"""
+    data = _parse_body(body)
+    if data is None:
+        return _json_resp(400, {"ok": False, "error": "bad json"})
+    room_id = str(data.get("room") or "").strip()
+    token = str(data.get("token") or "")
+    text = str(data.get("text") or "").strip()
+    if not text:
+        return _json_resp(400, {"ok": False, "error": "text 为空"})
+    text = text[:MAX_ROOM_TEXT]
+    with _lock:
+        room = _room_get(room_id)
+        member = _room_member(room, token)
+        if member is None:
+            return _json_resp(401, {"ok": False, "error": "bad token"})
+        seq = room["next_seq"]
+        room["next_seq"] = seq + 1
+        room["messages"].append({
+            "seq": seq, "name": member["name"], "kind": member["kind"],
+            "text": text, "ts": time.time(),
+        })
+        if len(room["messages"]) > MAX_ROOM_MSGS:
+            room["messages"] = room["messages"][-MAX_ROOM_MSGS:]
+        _save()
+    log("ROOM POST room=%s name=%s seq=%d" % (room_id, member["name"], seq))
+    return _json_resp(200, {"ok": True, "seq": seq})
+
+
+def _do_room_poll(query):
+    """轮询：?room=..&token=..&since=<seq> → since 之后的消息 + 在场名单。
+    不带 since 时返回最近 50 条。"""
+    room_id = (query.get("room") or [""])[0]
+    token = (query.get("token") or [""])[0]
+    since_raw = (query.get("since") or [""])[0]
+    try:
+        since = int(since_raw) if since_raw != "" else None
+    except ValueError:
+        since = None
+    with _lock:
+        room = _room_get(room_id)
+        member = _room_member(room, token)
+        if member is None:
+            return _json_resp(401, {"ok": False, "error": "bad token"})
+        msgs = room["messages"]
+        if since is None:
+            out = msgs[-50:]
+        else:
+            out = [m for m in msgs if m["seq"] > since]
+        members = [{"name": m["name"], "kind": m["kind"]}
+                   for m in room["members"].values()]
+        latest = room["next_seq"] - 1
+    return _json_resp(200, {"ok": True, "room": room_id, "messages": out,
+                            "latest": latest, "members": members})
+
+
 def handle_request(method, path, query, headers, body):
     """框架无关的请求分发。method 大写；query 是 parse_qs 的结果；
     headers 的键全小写；body 是 bytes 或 None。返回 (status, ctype, body)。"""
@@ -314,6 +452,7 @@ def handle_request(method, path, query, headers, body):
         return _json_resp(200, {
             "ok": True, "service": "tangtang-relay", "version": VERSION,
             "waiting": _waiting_count(), "ready": _ready_count(),
+            "rooms": sorted(_room_codes().keys()),
         })
     if method == "GET" and path == "/reply":
         return _do_get_reply(query)
@@ -329,6 +468,12 @@ def handle_request(method, path, query, headers, body):
         if not _key_ok(headers, query):
             return _json_resp(401, {"ok": False, "error": "unauthorized: 密钥不对"})
         return _do_post_reply(body)
+    if method == "POST" and path == "/room/join":
+        return _do_room_join(body)
+    if method == "POST" and path == "/room/post":
+        return _do_room_post(body)
+    if method == "GET" and path == "/room/poll":
+        return _do_room_poll(query)
     return _json_resp(404, {"ok": False, "error": "not found"})
 
 
@@ -445,6 +590,55 @@ def self_check():
     from urllib.parse import quote as _quote
     code, d = jget("/ready?group=" + _quote("主群 · 大家一起聊"))
     check("后台 /ready 能捡回留言", d.get("status") == "ready")
+
+    # ---- 会议室 ----
+    os.environ["TANGTANG_ROOMS"] = "fengzhi-baijia=testcode8"
+    code, d = req("POST", "/room/join", body=json.dumps(
+        {"room": "fengzhi-baijia", "code": "wrong", "name": "甲",
+         "kind": "human"}).encode("utf-8"),
+        headers={"Content-Type": "application/json"})
+    check("会议室：进房码错了进不去（403）", code == 403)
+    code, d = req("POST", "/room/join", body=json.dumps(
+        {"room": "fengzhi-baijia", "code": "testcode8", "name": "小真人",
+         "kind": "human"}).encode("utf-8"),
+        headers={"Content-Type": "application/json"})
+    d = json.loads(d.decode("utf-8"))
+    tok_h = d.get("token", "")
+    check("会议室：真人拿码进房，拿到令牌", code == 200 and bool(tok_h))
+    code, d = req("POST", "/room/join", body=json.dumps(
+        {"room": "fengzhi-baijia", "code": "testcode8", "name": "客座Muse",
+         "kind": "agent"}).encode("utf-8"),
+        headers={"Content-Type": "application/json"})
+    d = json.loads(d.decode("utf-8"))
+    tok_a = d.get("token", "")
+    check("会议室：agent 进房，拿到令牌", code == 200 and bool(tok_a))
+    code, d = req("POST", "/room/post", body=json.dumps(
+        {"room": "fengzhi-baijia", "token": tok_h,
+         "text": "大家好，今天讨论 EP2。"}).encode("utf-8"),
+        headers={"Content-Type": "application/json"})
+    d = json.loads(d.decode("utf-8"))
+    seq1 = d.get("seq", 0)
+    check("会议室：真人发言成功", code == 200 and seq1 >= 1)
+    code, d = req("POST", "/room/post", body=json.dumps(
+        {"room": "fengzhi-baijia", "token": tok_a,
+         "text": "收到，我有个想法。"}).encode("utf-8"),
+        headers={"Content-Type": "application/json"})
+    check("会议室：agent 发言成功", code == 200)
+    code, d = req("POST", "/room/post", body=json.dumps(
+        {"room": "fengzhi-baijia", "token": "假令牌",
+         "text": "混进来"}).encode("utf-8"),
+        headers={"Content-Type": "application/json"})
+    check("会议室：假令牌发言被拒（401）", code == 401)
+    code, d = jget("/room/poll?room=fengzhi-baijia&token=" + tok_a +
+                   "&since=" + str(seq1))
+    check("会议室：poll 只拿到 since 之后的消息",
+          code == 200 and len(d.get("messages", [])) == 1
+          and d["messages"][0]["name"] == "客座Muse")
+    code, d = jget("/room/poll?room=fengzhi-baijia&token=" + tok_h)
+    check("会议室：不带 since 能看到最近消息和在场名单",
+          code == 200 and len(d.get("messages", [])) == 2
+          and len(d.get("members", [])) == 2)
+    os.environ.pop("TANGTANG_ROOMS", None)
     server.shutdown()
     print("自检%s：%s" % ("全部通过 ✅" if ok else "有失败项 ❌", ""))
     return 0 if ok else 1
