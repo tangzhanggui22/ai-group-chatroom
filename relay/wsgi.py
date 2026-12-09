@@ -32,6 +32,7 @@ _STATUS_TEXT = {
     401: "401 Unauthorized",
     403: "403 Forbidden",
     404: "404 Not Found",
+    413: "413 Payload Too Large",
     503: "503 Service Unavailable",
 }
 
