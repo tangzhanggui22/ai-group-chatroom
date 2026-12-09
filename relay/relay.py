@@ -50,15 +50,19 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 2
+VERSION = 3
 DEFAULT_PORT = 8787
 DEFAULT_TTL_S = 900          # 问题 15 分钟没人回就过期
 MAX_REPLY_CHARS = 2000       # 单条回复最多 2000 字，防滥用
-MAX_BODY_BYTES = 64 * 1024   # 请求体上限 64 KB
+MAX_BODY_BYTES = 64 * 1024   # 请求体上限 64 KB（/room/upload 例外，见下面）
 DEDUP_WINDOW_S = 60          # 同一个群 60 秒内重复提问，返回同一个 qid，不重复排队
 MAX_ROOM_MSGS = 500          # 每个会议室最多保留最近 500 条消息
 MAX_ROOM_TEXT = 2000         # 会议室单条消息最多 2000 字
 MAX_ROOM_NAME = 30           # 会议室显示名最多 30 字
+MAX_FILE_BYTES = 60 * 1024 * 1024        # 会议室单文件上限 60 MB
+MAX_ROOM_FILES_BYTES = 300 * 1024 * 1024  # 每间房文件总量上限 300 MB（PA 免费盘小）
+ROOM_FILE_TTL_S = 48 * 3600    # 会议室文件保留 48 小时，过期自动清
+FILES_DIR = os.environ.get("TANGTANG_FILES_DIR", os.path.join(os.path.dirname(os.path.abspath(__file__)), "room_files"))
 
 
 # ---------------------------------------------------------------- 配置
@@ -438,6 +442,172 @@ def _do_room_poll(query):
                             "latest": latest, "members": members})
 
 
+# ---------------------------------------------------------------- 会议室文件
+# 成员把片段/图片传上来（POST /room/upload，原始字节作请求体，文件名走
+# 查询参数 name），总编 GET /room/download 取走、POST /room/delete 清掉。
+# 文件只落盘，元信息（id/原名/大小/上传者/时间）记在 room["files"] 里；
+# 48 小时自动过期，每间房总量上限 300 MB（PythonAnywhere 免费盘小）。
+
+_FILE_CTYPES = {
+    ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm",
+    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+    ".webp": "image/webp", ".gif": "image/gif",
+    ".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4",
+    ".zip": "application/zip", ".md": "text/plain; charset=utf-8",
+    ".txt": "text/plain; charset=utf-8", ".json": "application/json",
+    ".pdf": "application/pdf",
+}
+
+
+def _files_dir(room_id):
+    d = os.path.join(FILES_DIR, room_id)
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def _file_path(room_id, meta):
+    return os.path.join(_files_dir(room_id),
+                        meta["id"] + "__" + meta["name"])
+
+
+def _file_sweep(room_id, room):
+    """删掉过期文件（磁盘 + 元信息）。调用方需持锁。返回是否有变化。"""
+    now = time.time()
+    keep, changed = [], False
+    for meta in room.get("files", []):
+        if now - meta.get("ts", 0) > ROOM_FILE_TTL_S:
+            try:
+                os.remove(_file_path(room_id, meta))
+            except OSError:
+                pass
+            changed = True
+        else:
+            keep.append(meta)
+    if changed:
+        room["files"] = keep
+    return changed
+
+
+def _room_auth(query):
+    """文件接口共用的令牌校验：返回 (room_id, room, member) 或 None。"""
+    room_id = (query.get("room") or [""])[0]
+    token = (query.get("token") or [""])[0]
+    room = _room_get(room_id)
+    member = _room_member(room, token)
+    if member is None:
+        return None
+    return room_id, room, member
+
+
+def _do_room_upload(query, body):
+    """上传：POST /room/upload?room=..&token=..&name=<文件名>，请求体=文件原始字节
+    → {ok, file_id, name, size}"""
+    if body is None or len(body) == 0:
+        return _json_resp(400, {"ok": False, "error": "文件为空"})
+    if len(body) > MAX_FILE_BYTES:
+        return _json_resp(413, {"ok": False, "error": "文件超过 60 MB 上限"})
+    raw_name = (query.get("name") or ["file"])[0]
+    name = os.path.basename(raw_name.replace("\\", "/")).strip()
+    name = "".join(c for c in name if c not in '<>:"|?*')[:80] or "file"
+    with _lock:
+        auth = _room_auth(query)
+        if auth is None:
+            return _json_resp(401, {"ok": False, "error": "bad token"})
+        room_id, room, member = auth
+        room.setdefault("files", [])
+        if _file_sweep(room_id, room):
+            _save()
+        total = sum(f.get("size", 0) for f in room["files"])
+        if total + len(body) > MAX_ROOM_FILES_BYTES:
+            return _json_resp(413, {"ok": False,
+                                    "error": "房间文件总量已满（300 MB），等总编取走清理后再传"})
+        meta = {"id": uuid.uuid4().hex[:12], "name": name,
+                "size": len(body), "by": member["name"], "ts": time.time()}
+        with open(_file_path(room_id, meta), "wb") as f:
+            f.write(body)
+        room["files"].append(meta)
+        _save()
+    log("ROOM UPLOAD room=%s by=%s name=%s size=%d"
+        % (room_id, member["name"], name, len(body)))
+    return _json_resp(200, {"ok": True, "file_id": meta["id"],
+                            "name": name, "size": len(body)})
+
+
+def _do_room_files(query):
+    """列表：GET /room/files?room=..&token=.. → {ok, files:[{file_id,name,size,by,ts}]}"""
+    with _lock:
+        auth = _room_auth(query)
+        if auth is None:
+            return _json_resp(401, {"ok": False, "error": "bad token"})
+        room_id, room, member = auth
+        room.setdefault("files", [])
+        if _file_sweep(room_id, room):
+            _save()
+        out = [{"file_id": f["id"], "name": f["name"], "size": f["size"],
+                "by": f["by"], "ts": f["ts"]} for f in room["files"]]
+    return _json_resp(200, {"ok": True, "room": room_id, "files": out})
+
+
+def _do_room_download(query):
+    """下载：GET /room/download?room=..&token=..&file=<file_id> → 文件原始字节"""
+    file_id = (query.get("file") or [""])[0]
+    with _lock:
+        auth = _room_auth(query)
+        if auth is None:
+            return _json_resp(401, {"ok": False, "error": "bad token"})
+        room_id, room, member = auth
+        meta = None
+        for f in room.get("files", []):
+            if f["id"] == file_id:
+                meta = f
+                break
+        if meta is None:
+            return _json_resp(404, {"ok": False, "error": "file not found"})
+        path = _file_path(room_id, meta)
+        try:
+            with open(path, "rb") as fh:
+                data = fh.read()
+        except OSError:
+            return _json_resp(404, {"ok": False, "error": "file gone"})
+    ext = os.path.splitext(meta["name"])[1].lower()
+    ctype = _FILE_CTYPES.get(ext, "application/octet-stream")
+    log("ROOM DOWNLOAD room=%s by=%s name=%s size=%d"
+        % (room_id, member["name"], meta["name"], len(data)))
+    return 200, ctype, data
+
+
+def _do_room_delete(body):
+    """删除：{room, token, file} → {ok}（总编取走后清掉，腾地方）"""
+    data = _parse_body(body)
+    if data is None:
+        return _json_resp(400, {"ok": False, "error": "bad json"})
+    room_id = str(data.get("room") or "").strip()
+    token = str(data.get("token") or "")
+    file_id = str(data.get("file") or "")
+    with _lock:
+        room = _room_get(room_id)
+        member = _room_member(room, token)
+        if member is None:
+            return _json_resp(401, {"ok": False, "error": "bad token"})
+        room.setdefault("files", [])
+        before = len(room["files"])
+        keep = []
+        for f in room["files"]:
+            if f["id"] == file_id:
+                try:
+                    os.remove(_file_path(room_id, f))
+                except OSError:
+                    pass
+            else:
+                keep.append(f)
+        room["files"] = keep
+        _save()
+    if len(keep) == before:
+        return _json_resp(404, {"ok": False, "error": "file not found"})
+    log("ROOM DELETE room=%s by=%s file=%s" % (room_id, member["name"], file_id))
+    return _json_resp(200, {"ok": True})
+
+
 def handle_request(method, path, query, headers, body):
     """框架无关的请求分发。method 大写；query 是 parse_qs 的结果；
     headers 的键全小写；body 是 bytes 或 None。返回 (status, ctype, body)。"""
@@ -474,6 +644,14 @@ def handle_request(method, path, query, headers, body):
         return _do_room_post(body)
     if method == "GET" and path == "/room/poll":
         return _do_room_poll(query)
+    if method == "POST" and path == "/room/upload":
+        return _do_room_upload(query, body)
+    if method == "GET" and path == "/room/files":
+        return _do_room_files(query)
+    if method == "GET" and path == "/room/download":
+        return _do_room_download(query)
+    if method == "POST" and path == "/room/delete":
+        return _do_room_delete(body)
     return _json_resp(404, {"ok": False, "error": "not found"})
 
 
@@ -502,9 +680,10 @@ class Handler(BaseHTTPRequestHandler):
                 n = int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 n = 0
-            if 0 < n <= MAX_BODY_BYTES:
+            limit = MAX_FILE_BYTES if parsed.path == "/room/upload" else MAX_BODY_BYTES
+            if 0 < n <= limit:
                 body = self.rfile.read(n)
-            elif n > MAX_BODY_BYTES:
+            elif n > limit:
                 body = None  # 超大请求体：不读，直接判非法
         status, ctype, payload = handle_request(
             self.command, parsed.path, query, headers, body)
@@ -638,6 +817,31 @@ def self_check():
     check("会议室：不带 since 能看到最近消息和在场名单",
           code == 200 and len(d.get("messages", [])) == 2
           and len(d.get("members", [])) == 2)
+
+    # ---- 会议室文件 ----
+    payload = b"\x00\x01\x02fake-mp4-bytes" * 10
+    code, d = req("POST", "/room/upload?room=fengzhi-baijia&token=" + tok_a +
+                  "&name=seg2-noodle.mp4", body=payload,
+                  headers={"Content-Type": "application/octet-stream"})
+    d = json.loads(d.decode("utf-8"))
+    fid = d.get("file_id", "")
+    check("会议室文件：成员上传成功，拿到 file_id", code == 200 and bool(fid))
+    code, d = req("POST", "/room/upload?room=fengzhi-baijia&token=bad&name=x.mp4",
+                  body=payload, headers={"Content-Type": "application/octet-stream"})
+    check("会议室文件：假令牌上传被拒（401）", code == 401)
+    code, d = jget("/room/files?room=fengzhi-baijia&token=" + tok_h)
+    check("会议室文件：列表能看到刚传的文件",
+          code == 200 and len(d.get("files", [])) == 1
+          and d["files"][0]["name"] == "seg2-noodle.mp4")
+    code, data = req("GET", "/room/download?room=fengzhi-baijia&token=" +
+                     tok_h + "&file=" + fid)
+    check("会议室文件：下载字节与上传一致", code == 200 and data == payload)
+    code, d = req("POST", "/room/delete", body=json.dumps(
+        {"room": "fengzhi-baijia", "token": tok_h, "file": fid}).encode("utf-8"),
+        headers={"Content-Type": "application/json"})
+    check("会议室文件：删除成功", code == 200)
+    code, d = jget("/room/files?room=fengzhi-baijia&token=" + tok_h)
+    check("会议室文件：删后列表为空", code == 200 and d.get("files") == [])
     os.environ.pop("TANGTANG_ROOMS", None)
     server.shutdown()
     print("自检%s：%s" % ("全部通过 ✅" if ok else "有失败项 ❌", ""))
