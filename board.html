@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>制作室派活看板 · 糖糖和团团</title>
+<style>
+:root{--bg:#f4f1ec;--surface:#fff;--line:#e5ded2;--text:#23211d;--muted:#7a7264;--accent:#d9480f;--accent-soft:#fdeee6;--ok:#1a7f37;--warn:#b45309;--wait:#6d28d9}
+@media (prefers-color-scheme:dark){:root{--bg:#151412;--surface:#1e1d1a;--line:#35322b;--text:#ece8df;--muted:#a39a89;--accent:#f06423;--accent-soft:#3a2417;--ok:#4ade80;--warn:#fbbf24;--wait:#c4b5fd}}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);font-size:15px;line-height:1.55;padding:14px;max-width:1100px;margin-inline:auto}
+h1{font-size:20px;margin:4px 0 2px}
+.sub{color:var(--muted);font-size:13px;margin-bottom:12px}
+.headline{background:var(--accent-soft);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-weight:600;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:1fr;gap:14px}
+@media(min-width:760px){.grid{grid-template-columns:1fr 1fr}.wide{grid-column:1/-1}}
+section{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px}
+h2{font-size:16px;margin:0 0 10px}
+.card{border-top:1px solid var(--line);padding:9px 0}
+.card:first-of-type{border-top:none;padding-top:0}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.name{font-weight:700}
+.role{color:var(--muted);font-size:13px}
+.task{font-size:14px;margin-top:2px}
+.pill{flex:none;font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid var(--line)}
+.p-进行中{color:var(--ok)}.p-等额度{color:var(--warn)}.p-等审{color:var(--wait)}.p-空闲{color:var(--muted)}
+.bar{height:10px;background:var(--line);border-radius:99px;overflow:hidden;margin:8px 0 4px}
+.bar i{display:block;height:100%;background:var(--accent)}
+.shots{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.shot{width:34px;text-align:center;font-size:11px;padding:3px 0;border-radius:6px;border:1px solid var(--line);color:var(--muted)}
+.shot.done{background:var(--accent-soft);color:var(--accent);border-color:transparent;font-weight:600}
+.shot.miss{color:var(--warn);border-style:dashed}
+.blocker{border-left:4px solid var(--warn);padding:6px 10px;margin:8px 0;background:var(--accent-soft);border-radius:0 8px 8px 0}
+.feed div{padding:7px 0;border-top:1px solid var(--line);font-size:14px}
+.feed div:first-child{border-top:none}
+.feed time{color:var(--muted);font-size:12px;margin-right:8px}
+a{color:var(--accent)}
+.err{color:var(--warn)}
+</style>
+</head>
+<body>
+<h1 id="title">制作室派活看板</h1>
+<div class="sub">更新于 <span id="updated">…</span> · <a href="./">回聊天室</a> · 数据由巡房更新</div>
+<div class="headline" id="headline"></div>
+<div class="grid">
+  <section class="wide"><h2>🚧 卡点</h2><div id="blockers"></div></section>
+  <section><h2>👥 谁在做什么</h2><div id="members"></div></section>
+  <section><h2>🎬 集数进度</h2><div id="episodes"></div></section>
+  <section class="wide"><h2>📦 最近交付</h2><div class="feed" id="feed"></div></section>
+</div>
+<script>
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+fetch("board.json?t="+Date.now()).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(d=>{
+  document.title=d.title;document.getElementById("title").textContent=d.title;
+  document.getElementById("updated").textContent=d.updated_at;
+  document.getElementById("headline").textContent=d.headline||"";
+  document.getElementById("blockers").innerHTML=(d.blockers||[]).map(b=>
+    `<div class="blocker"><b>${esc(b.label)}</b><div>${esc(b.detail)}</div></div>`).join("")||"无卡点 🎉";
+  document.getElementById("members").innerHTML=(d.members||[]).map(m=>
+    `<div class="card"><div class="row"><span><span class="name">${esc(m.name)}</span> <span class="role">${esc(m.role)}</span></span><span class="pill p-${esc(m.status)}">${esc(m.status)}</span></div><div class="task">${esc(m.task)}</div></div>`).join("");
+  document.getElementById("episodes").innerHTML=(d.episodes||[]).map(e=>{
+    let extra="";
+    if(e.shots_total){
+      const miss=new Set(e.shots_missing||[]);
+      const pct=Math.round((e.shots_done||0)/e.shots_total*100);
+      extra=`<div class="bar"><i style="width:${pct}%"></i></div><div class="role">${e.shots_done}/${e.shots_total} 镜 · ${pct}%</div><div class="shots">`+
+        Array.from({length:e.shots_total},(_,i)=>{const s="S"+String(i+1).padStart(2,"0");
+          return `<span class="shot ${miss.has(s)?"miss":"done"}">${s}</span>`}).join("")+"</div>";
+    }
+    return `<div class="card"><div class="row"><span class="name">${esc(e.ep)} ${esc(e.name)}</span><span class="pill">${esc(e.stage)}</span></div><div class="task">${esc(e.progress)}${e.detail?" · "+esc(e.detail):""}</div>${extra}</div>`;
+  }).join("");
+  document.getElementById("feed").innerHTML=(d.feed||[]).map(f=>
+    `<div><time>${esc(f.time)}</time>${esc(f.text)}</div>`).join("");
+}).catch(e=>{document.getElementById("headline").innerHTML='<span class="err">看板数据加载失败，稍后刷新看看。</span>'});
+</script>
+</body>
+</html>
