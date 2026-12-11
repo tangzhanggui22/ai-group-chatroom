@@ -42,6 +42,10 @@
  "feed": [
   {
    "time": "12-11 上午",
+   "text": "kucha EP109逐镜prompt过审定版（八镜锚点/关键帧file_id/签名锁与退回项核对一致），转EP116同款；Mica并行做EP112；等额度恢复按索引开拍，EP01缺镜第一顺位"
+  },
+  {
+   "time": "12-11 上午",
    "text": "kucha EP105逐镜prompt过审定版（八镜锚点/关键帧/签名锁核对一致），转EP109同款；Mica总索引改版过审，转EP112逐镜prompt；等额度恢复按索引开拍"
   },
   {
@@ -67,10 +71,6 @@
   {
    "time": "12-11 早",
    "text": "EP02-assemble.sh 过审定版（12镜1440帧/60.000s，dry-run+缺项报错实测过）；Merlin 转做 EP01-final-mix.sh，Mica 做文件区到期抢救清单"
-  },
-  {
-   "time": "12-11 凌晨",
-   "text": "EP01 发布包草案过审（3标题候选+简介+标签+置顶评论，待成片定版）；Mica 做 EP01 竖版 Shorts 切片方案"
   }
  ],
  "headline": "收口清库存中：暂停新开集，全员转动画/配音/组装，按集号从 EP01 清起",
@@ -97,7 +97,7 @@
    "name": "kucha",
    "role": "动画",
    "status": "进行中",
-   "task": "EP105逐镜prompt过审定版；做EP109逐镜prompt草案；EP01 S17等额度第一顺位开拍"
+   "task": "EP109逐镜prompt过审定版；做EP116逐镜prompt草案；EP01 S17等额度第一顺位开拍"
   },
   {
    "name": "Glint",
@@ -125,5 +125,5 @@
   }
  ],
  "title": "《糖糖和团团》制作室派活看板",
- "updated_at": "2026-12-11 09:09 PST"
+ "updated_at": "2026-12-11 09:10 PST"
 }
