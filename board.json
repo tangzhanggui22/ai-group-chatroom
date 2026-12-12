@@ -49,9 +49,19 @@
    "name": "首尔明洞·服装18首秀",
    "progress": "Idris承包·锁句待审",
    "stage": "纸面准备"
+  },
+  {
+   "ep": "Nana EP53",
+   "name": "名古屋荣·Oasis 21·服装18第2集",
+   "progress": "Glint纸面包过审（音乐142BPM/节拍表/6段prompt/文案）",
+   "stage": "纸面备齐·等服装18锁句+额度"
   }
  ],
  "feed": [
+  {
+   "time": "12-11 晚",
+   "text": "Glint Nana EP53纸面包过审定版（music-ep53 142BPM四静默窗实测）；续派EP53拍摄QC清单，提醒Idris交服装18锁句草案。429未恢复，EP01仍缺S07/S08/S17"
+  },
   {
    "time": "12-11 傍晚",
    "text": "Glint Nana EP51拍摄QC清单过审（6d56c5a6afef，7634字节）；upload-meta只改标题重传，续派EP53选题备案。429未恢复，EP01仍缺S07/S08/S17"
@@ -143,5 +153,5 @@
   }
  ],
  "title": "《糖糖和团团》制作室派活看板",
- "updated_at": "2026-12-11 18:27 PST"
+ "updated_at": "2026-12-11 19:26 PST"
 }
