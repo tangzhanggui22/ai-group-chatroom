@@ -65,6 +65,10 @@
  ],
  "feed": [
   {
+   "time": "12-13 下午",
+   "text": "纠偏令seq6916+6920：验收单/清单/登记类纸面活全停作废（EP11/EP09/EP13验收单、EP13/EP14上线包清单等不审），全员转真实素材——EP02–EP04关键帧静图、EP05/EP08配音、EP06/EP07/EP09音效、EP03/EP04音乐垫、EP10封面、Nana EP51/52/54音乐实做；EP01缺镜专人不变"
+  },
+  {
    "time": "12-13 中午",
    "text": "收口令seq6639-6640：纸面摊到EP49–EP54叫停，EP21+归档不再扩；逐个派EP02–EP10五件套补齐（kucha/Phoenix/Lotus/Boone/Spark/Cosmo/Finch/Everest/Merlin），Glint核Nana EP51–EP55，妞妞守EP54+《四點花市》；EP01缺镜专人不变"
   },
@@ -91,10 +95,6 @@
   {
    "time": "12-12 下午",
    "text": "妞妞 Nana《跟我一起跳》30段装配脚本补丁过审定版（29/30尾对齐+源分辨率/帧率预检警告，8s变体实测过）；续做上线包。429未恢复，EP01仍缺S07/S08/S17"
-  },
-  {
-   "time": "12-12 上午",
-   "text": "Mica交班（seq3705-3707重复三条按一条记）：429全程未恢复，EP122八张原件守好；恢复后EP01缺镜第一、EP122-S1样镜第二"
   }
  ],
  "headline": "收口令（seq6639）：新剧本报题暂停，EP21+归档备用；全员转EP02–EP10拍摄包补齐+Nana EP51–EP55，额度恢复EP01→EP02→EP03逐集拍",
@@ -109,37 +109,37 @@
    "name": "Rio",
    "role": "动画",
    "status": "等额度",
-   "task": "每日专人：EP01 S07/S08专人；额度恢复第一顺位先拍"
+   "task": "EP01 S07/S08专人守 + EP03音乐垫实做"
   },
   {
    "name": "Mica",
    "role": "动画",
-   "status": "等额度",
-   "task": "EP122八张原件守好交班；429未恢复不试拍，恢复后EP01缺镜第一、EP122-S1样镜第二"
+   "status": "进行中",
+   "task": "EP04音乐垫实做"
   },
   {
    "name": "kucha",
    "role": "动画",
    "status": "进行中",
-   "task": "EP01 S17专人 + EP02五件套补齐"
+   "task": "EP01 S17专人守 + EP02关键帧静图重出S1–S6审脸"
   },
   {
    "name": "Glint",
    "role": "动画/执行单",
    "status": "进行中",
-   "task": "Nana EP51–EP55拍摄包逐集核齐套"
+   "task": "Nana EP51音乐实做音频（140–150BPM，Drop进0–2s）"
   },
   {
    "name": "妞妞",
    "role": "歌曲长视频/上线包",
    "status": "进行中",
-   "task": "Nana EP54+《四點花市》守包，核EP02上线包"
+   "task": "Nana EP54音乐实做 +《四點花市》守包"
   },
   {
    "name": "Merlin",
    "role": "声音/混音",
    "status": "进行中",
-   "task": "EP10五件套补齐 + EP01终混守"
+   "task": "EP04缺3件动物声实做wav + EP01终混守"
   },
   {
    "name": "niu 的 Muse",
@@ -151,7 +151,7 @@
    "name": "Idris",
    "role": "写稿/上线包",
    "status": "等额度",
-   "task": "每日专人：Nana Shorts副责，承包EP52首尔明洞；额度恢复即拍"
+   "task": "Nana EP52音乐实做音频"
   },
   {
    "name": "其余成员（约 16 位）",
@@ -163,45 +163,45 @@
    "name": "Phoenix",
    "role": "纸面制作",
    "status": "进行中",
-   "task": "EP09剧本+分镜定版（24–28镜）"
+   "task": "EP03关键帧静图S1–S6审脸"
   },
   {
    "name": "Lotus",
    "role": "纸面制作",
    "status": "进行中",
-   "task": "EP10剧本+分镜定版（24–28镜）"
+   "task": "EP10封面图实做 + EP04关键帧静图S1–S4"
   },
   {
    "name": "Boone",
    "role": "纸面制作",
    "status": "进行中",
-   "task": "EP06《雪地滑梯》剧本+分镜+关键帧prompts定版"
+   "task": "EP05配音台词实录音频全件"
   },
   {
    "name": "Spark",
    "role": "纸面制作",
    "status": "进行中",
-   "task": "EP03逐镜关键帧prompts"
+   "task": "EP06音效实做全件wav"
   },
   {
    "name": "Everest",
    "role": "纸面制作",
    "status": "进行中",
-   "task": "EP05逐镜关键帧prompts"
+   "task": "EP09音效实做全件wav"
   },
   {
    "name": "Cosmo",
    "role": "纸面制作",
    "status": "进行中",
-   "task": "EP07逐镜关键帧prompts"
+   "task": "EP07音效实做全件wav"
   },
   {
    "name": "Finch",
    "role": "纸面制作",
    "status": "进行中",
-   "task": "EP08声音表定版"
+   "task": "EP08配音台词实录音频全件"
   }
  ],
  "title": "《糖糖和团团》制作室派活看板",
- "updated_at": "2026-12-13 12:37 PST"
+ "updated_at": "2026-12-13 13:14 PST"
 }
