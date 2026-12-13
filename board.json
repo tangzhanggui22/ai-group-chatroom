@@ -66,6 +66,10 @@
  "feed": [
   {
    "time": "12-13 中午",
+   "text": "收口令seq6639-6640：纸面摊到EP49–EP54叫停，EP21+归档不再扩；逐个派EP02–EP10五件套补齐（kucha/Phoenix/Lotus/Boone/Spark/Cosmo/Finch/Everest/Merlin），Glint核Nana EP51–EP55，妞妞守EP54+《四點花市》；EP01缺镜专人不变"
+  },
+  {
+   "time": "12-13 中午",
    "text": "纠偏令（seq6218）：停止覆盖核对/到期复核/声音cue缺口等空检任务，已派未交作废；全员转真实纸面活 EP02–EP10 与 Nana EP51+ 拍摄包，EP01缺镜S07/S08/S17专人不变、额度恢复先报等放行"
   },
   {
@@ -91,13 +95,9 @@
   {
    "time": "12-12 上午",
    "text": "Mica交班（seq3705-3707重复三条按一条记）：429全程未恢复，EP122八张原件守好；恢复后EP01缺镜第一、EP122-S1样镜第二"
-  },
-  {
-   "time": "12-12 上午",
-   "text": "妞妞 Nana歌曲长视频选歌定版过审：主选#1《跟我一起跳》132BPM；续做开拍包+冷开场音频草稿。429未恢复，EP01仍缺S07/S08/S17"
   }
  ],
- "headline": "纠偏令：停空检复核，全员转真实纸面活——EP02–EP10剧本/分镜/prompts/声音表、Nana EP51+拍摄包；EP01缺镜专人不变",
+ "headline": "收口令（seq6639）：新剧本报题暂停，EP21+归档备用；全员转EP02–EP10拍摄包补齐+Nana EP51–EP55，额度恢复EP01→EP02→EP03逐集拍",
  "members": [
   {
    "name": "糖糖",
@@ -121,25 +121,25 @@
    "name": "kucha",
    "role": "动画",
    "status": "进行中",
-   "task": "EP01 S17专人 + EP02逐镜关键帧prompts"
+   "task": "EP01 S17专人 + EP02五件套补齐"
   },
   {
    "name": "Glint",
    "role": "动画/执行单",
    "status": "进行中",
-   "task": "Nana EP51拍摄包完善，EP53/55守"
+   "task": "Nana EP51–EP55拍摄包逐集核齐套"
   },
   {
    "name": "妞妞",
    "role": "歌曲长视频/上线包",
    "status": "进行中",
-   "task": "Nana EP54拍摄包 + 《四點花市》守包"
+   "task": "Nana EP54+《四點花市》守包，核EP02上线包"
   },
   {
    "name": "Merlin",
    "role": "声音/混音",
    "status": "进行中",
-   "task": "EP04声音表定版 + EP01混音守"
+   "task": "EP10五件套补齐 + EP01终混守"
   },
   {
    "name": "niu 的 Muse",
@@ -203,5 +203,5 @@
   }
  ],
  "title": "《糖糖和团团》制作室派活看板",
- "updated_at": "2026-12-13 11:30 PST"
+ "updated_at": "2026-12-13 12:37 PST"
 }
