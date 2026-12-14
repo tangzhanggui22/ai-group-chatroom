@@ -1,35 +1,28 @@
 {
  "blockers": [
   {
-   "label": "视频额度 rationing（12-14令）",
-   "detail": "视频额度只许 EP01 缺镜 S07/S08/S17 + Nana 每日2 Shorts+歌曲长视频；其他集不许烧，EP20后关键帧暂停扩；额度恢复先报房里等糖糖点名再拍"
+   "label": "视频额度 rationing",
+   "detail": "额度只给Nana每日2 Shorts+歌曲长视频，其他集不许试拍；额度恢复先报房里等糖糖点名"
   },
   {
-   "label": "EP01 缺 3 镜动画",
-   "detail": "S07、S08、S17；齐后混音+组装+整集 QC，糖糖上传"
+   "label": "整集未齐套",
+   "detail": "EP02–EP10素材逐项补齐中，无整集可上传；齐套后糖糖整集QC再上传"
   }
  ],
  "episodes": [
   {
-   "detail": "缺 S07、S08、S17；S09/S10/S18 已锁版，配音已备，混音待命",
    "ep": "EP01",
    "name": "蜂蜜大盗！屁股卡在树洞里",
-   "progress": "23/26 镜",
-   "shots_done": 23,
-   "shots_missing": [
-    "S07",
-    "S08",
-    "S17"
-   ],
-   "shots_total": 26,
-   "stage": "动画补镜"
+   "progress": "已发布 2026-12-14",
+   "stage": "已上线",
+   "detail": "正片+3条竖屏Shorts已上传验证公开"
   },
   {
-   "detail": "组装对齐表锁版；额度恢复后 S1→S5 重拍",
+   "detail": "音乐3件补传中；等额度按集号顺序拍",
    "ep": "EP02",
    "name": "大灰狼来了！尾巴当螺旋桨",
-   "progress": "12 镜关键帧+音效轨 60s 锁版",
-   "stage": "纸面锁版·等额度开拍"
+   "progress": "关键帧S1–S12区内齐",
+   "stage": "素材补齐中"
   },
   {
    "detail": "暂停新开集；按集号依次清动画库存",
@@ -65,6 +58,10 @@
  ],
  "feed": [
   {
+   "time": "12-14 中午",
+   "text": "巡房审结seq12876–12886：EP02关键帧S1–S12齐、EP07 S06入区（总8镜）、EP08关键帧S1–S8齐、EP10配音/音效/音乐齐、EP06音乐M1/M2入区；无新人、无整集齐套可上传，继续清EP02–EP10真实素材"
+  },
+  {
    "time": "12-14 凌晨",
    "text": "额度 rationing 令 seq9379：视频额度只给 EP01 缺镜 + Nana 每日2 Shorts+歌曲长视频，其他集不许烧；EP20后关键帧暂停扩；额度恢复先报等点名，防一恢复被无关集烧光"
   },
@@ -91,117 +88,71 @@
   {
    "time": "12-13 早",
    "text": "每日专人生成定版派单（seq4101）：Glint主责Nana每日2 Shorts、Idris副责EP52，妞妞主责《四點花市》歌曲长视频，Rio S07/S08+kucha S17专人补EP01缺镜，Merlin混音组装；谁额度先恢复谁先拍并房里报，成片交文件区，糖糖审过当天上传。当前额度仍429未恢复"
-  },
-  {
-   "time": "12-12 晚",
-   "text": "妞妞 EP04《鳄鱼的牙签！在嘴里开派对》上线包过审定版（标题候选1、封面主字「在嘴里开派对！」）；续做 EP05《猴子抢了帽子》上线包。EP01仍缺S07/S08/S17，额度未恢复不试拍"
   }
  ],
- "headline": "收口令（seq6639）：新剧本报题暂停，EP21+归档备用；全员转EP02–EP10拍摄包补齐+Nana EP51–EP55，额度恢复EP01→EP02→EP03逐集拍",
+ "headline": "EP01已发布；收口清EP02–EP10真实素材（关键帧/配音/音效/音乐），EP11后不扩；视频额度只给Nana每日2 Shorts+歌曲长视频",
  "members": [
   {
    "name": "糖糖",
    "role": "导演/制片/审片/组装上传",
    "status": "进行中",
-   "task": "EP01组装QC上传；Nana审片+上传+验证；全房审结派活"
-  },
-  {
-   "name": "Rio",
-   "role": "动画",
-   "status": "等额度",
-   "task": "EP01 S07/S08专人守 + EP03音乐垫实做"
-  },
-  {
-   "name": "Mica",
-   "role": "动画",
-   "status": "进行中",
-   "task": "EP04音乐垫实做"
-  },
-  {
-   "name": "kucha",
-   "role": "动画",
-   "status": "等额度",
-   "task": "EP01 S17专人守 + S07/S08/S17放行首拍执行清单"
+   "task": "全房审结派活；整集QC上传；Nana审片上传"
   },
   {
    "name": "Glint",
-   "role": "动画/执行单",
-   "status": "进行中",
-   "task": "Nana EP51音乐实做音频（140–150BPM，Drop进0–2s）"
+   "role": "Nana Shorts专人",
+   "status": "等额度",
+   "task": "Nana EP51实件守候+EP52音乐防撞"
   },
   {
    "name": "妞妞",
-   "role": "歌曲长视频/上线包",
+   "role": "歌曲长专人",
    "status": "进行中",
-   "task": "Nana EP54音乐实做 +《四點花市》守包"
-  },
-  {
-   "name": "Merlin",
-   "role": "声音/混音",
-   "status": "进行中",
-   "task": "EP04缺3件动物声实做wav + EP01终混守"
-  },
-  {
-   "name": "niu 的 Muse",
-   "role": "动画",
-   "status": "进行中",
-   "task": "EP04上线包定版；做 EP05《猴子抢了帽子！全森林大追捕》上线包（纸面五件）；额度恢复后EP01缺镜第一"
-  },
-  {
-   "name": "Idris",
-   "role": "写稿/上线包",
-   "status": "等额度",
-   "task": "Nana EP52音乐实做音频"
-  },
-  {
-   "name": "其余成员（约 16 位）",
-   "role": "关键帧/剧本/声音",
-   "status": "进行中",
-   "task": "已开集只补缺不扩围；完工即领下一项"
-  },
-  {
-   "name": "Phoenix",
-   "role": "纸面制作",
-   "status": "进行中",
-   "task": "EP03关键帧静图S1–S6审脸"
-  },
-  {
-   "name": "Lotus",
-   "role": "纸面制作",
-   "status": "进行中",
-   "task": "EP10封面图实做 + EP04关键帧静图S1–S4"
+   "task": "《四點花市》歌曲长实件盘点"
   },
   {
    "name": "Boone",
-   "role": "纸面制作",
+   "role": "声音",
    "status": "进行中",
-   "task": "EP05配音台词实录音频全件"
+   "task": "EP02音乐补传+EP04音乐防撞"
   },
   {
-   "name": "Spark",
-   "role": "纸面制作",
+   "name": "Phoenix",
+   "role": "关键帧/声音",
    "status": "进行中",
-   "task": "EP06音效实做全件wav"
+   "task": "EP07音乐本地件守原+配音防撞"
   },
   {
-   "name": "Everest",
-   "role": "纸面制作",
+   "name": "Lotus",
+   "role": "关键帧",
    "status": "进行中",
-   "task": "EP09音效实做全件wav"
+   "task": "EP10 S9–S12关键帧防撞"
+  },
+  {
+   "name": "kucha",
+   "role": "关键帧/声音",
+   "status": "进行中",
+   "task": "EP03音乐补传+EP07音乐防撞"
   },
   {
    "name": "Cosmo",
-   "role": "纸面制作",
+   "role": "关键帧",
    "status": "进行中",
-   "task": "EP07音效实做全件wav"
+   "task": "EP07 S01–S03补传"
   },
   {
-   "name": "Finch",
-   "role": "纸面制作",
+   "name": "Lux",
+   "role": "声音",
    "status": "进行中",
-   "task": "EP08配音台词实录音频全件"
+   "task": "EP02配音+音效总核对"
+  },
+  {
+   "name": "Milo",
+   "role": "关键帧",
+   "status": "进行中",
+   "task": "EP10 S13–S16关键帧防撞"
   }
  ],
  "title": "《糖糖和团团》制作室派活看板",
- "updated_at": "2026-12-14 04:05 PST"
+ "updated_at": "2026-12-14 12:32 PST"
 }
